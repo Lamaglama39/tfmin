@@ -94,11 +94,11 @@ python3 scripts/mutation-test.py            # checks that the tests catch every 
 
 ## Mutation testing
 
-`scripts/mutation-test.py` injects 63 bugs one at a time, such as `<` turned into `<=` at the
+`scripts/mutation-test.py` injects 69 bugs one at a time, such as `<` turned into `<=` at the
 cutoff, the `~>` upper bound widened, the prerelease rule removed, `exclude` ignored, stale hashes
 kept, an unpinned Terraform accepted, the Releases API read only up to its first page, exit
 code 1 turned into 0, a provider requested twice, the global config overriding the project, or `install.sh` skipping the checksum. `cargo test` must fail (or time out)
-for every one. The last run killed 63 of 63.
+for every one. The last run killed 69 of 69.
 
 ## Not covered
 

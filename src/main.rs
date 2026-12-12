@@ -5,10 +5,10 @@ mod registry;
 mod tfconfig;
 
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, SecondsFormat, Utc};
 use clap::{Parser, Subcommand};
 use config::Config;
 use constraint::Constraints;
+use jiff::Timestamp;
 use registry::Release;
 use semver::Version;
 use std::collections::HashSet;
@@ -67,7 +67,7 @@ fn run() -> Result<ExitCode> {
     if let Some(date) = cli.exclude_newer {
         cfg.exclude_newer = Some(toml::Value::String(date));
     }
-    let cutoff = cfg.cutoff(Utc::now())?;
+    let cutoff = cfg.cutoff(Timestamp::now())?;
     let excluded: HashSet<String> = cfg
         .exclude
         .iter()
@@ -77,17 +77,14 @@ fn run() -> Result<ExitCode> {
     for file in &files {
         println!("config: {}", file.display());
     }
-    println!(
-        "cutoff: {} (only releases published before this are allowed)",
-        cutoff.to_rfc3339_opts(SecondsFormat::Secs, true)
-    );
+    println!("cutoff: {cutoff:.0} (only releases published before this are allowed)",);
     match cli.command {
         Command::Check => check(&cli.dir, cutoff, &excluded),
         Command::Lock { upgrade } => lock(&cli.dir, cutoff, &excluded, upgrade),
     }
 }
 
-fn check(dir: &Path, cutoff: DateTime<Utc>, excluded: &HashSet<String>) -> Result<ExitCode> {
+fn check(dir: &Path, cutoff: Timestamp, excluded: &HashSet<String>) -> Result<ExitCode> {
     let Some(lock) = lockfile::read(dir)? else {
         bail!("{} not found in {}", lockfile::FILE_NAME, dir.display());
     };
@@ -113,11 +110,9 @@ fn check(dir: &Path, cutoff: DateTime<Utc>, excluded: &HashSet<String>) -> Resul
             too_new += 1;
         }
         println!(
-            "{} {addr} {version} (published {})",
+            "{} {addr} {version} (published {:.0})",
             if ok { "ok      " } else { "TOO NEW " },
-            release
-                .published_at
-                .to_rfc3339_opts(SecondsFormat::Secs, true)
+            release.published_at
         );
     }
     if too_new > 0 {
@@ -133,7 +128,7 @@ const TERRAFORM_VERSION_FILE: &str = ".terraform-version";
 
 /// Checks the Terraform version pinned in `.terraform-version` without running terraform.
 /// Returns false, after printing what to do, when it is too new or not pinned.
-fn check_terraform(dir: &Path, cutoff: DateTime<Utc>) -> Result<bool> {
+fn check_terraform(dir: &Path, cutoff: Timestamp) -> Result<bool> {
     // 改ざんされたバイナリを実行しないよう、terraform version ではなくインストール前の宣言を確認する
     let Some(path) = config::find_up(dir, TERRAFORM_VERSION_FILE) else {
         println!("UNPINNED terraform (no {TERRAFORM_VERSION_FILE} found)");
@@ -155,9 +150,8 @@ fn check_terraform(dir: &Path, cutoff: DateTime<Utc>) -> Result<bool> {
         .with_context(|| format!("looking up Terraform {version} from {}", path.display()))?;
     let ok = released < cutoff;
     println!(
-        "{} terraform {version} (released {}, from {})",
+        "{} terraform {version} (released {released:.0}, from {})",
         if ok { "ok      " } else { "TOO NEW " },
-        released.to_rfc3339_opts(SecondsFormat::Secs, true),
         path.display()
     );
     if !ok {
@@ -166,7 +160,7 @@ fn check_terraform(dir: &Path, cutoff: DateTime<Utc>) -> Result<bool> {
     Ok(ok)
 }
 
-fn terraform_guidance(dir: &Path, cutoff: DateTime<Utc>) -> Result<()> {
+fn terraform_guidance(dir: &Path, cutoff: Timestamp) -> Result<()> {
     let required = tfconfig::collect(dir)?.terraform;
     let constraints = Constraints::parse(&required).context("required_version")?;
     let releases = registry::terraform_releases_before(cutoff)?;
@@ -199,7 +193,7 @@ fn terraform_guidance(dir: &Path, cutoff: DateTime<Utc>) -> Result<()> {
 
 fn lock(
     dir: &Path,
-    cutoff: DateTime<Utc>,
+    cutoff: Timestamp,
     excluded: &HashSet<String>,
     upgrade: bool,
 ) -> Result<ExitCode> {
@@ -256,7 +250,7 @@ fn lock(
 fn select(
     releases: &[Release],
     constraints: &Constraints,
-    cutoff: DateTime<Utc>,
+    cutoff: Timestamp,
     locked: Option<&str>,
 ) -> Option<Version> {
     let allowed = releases

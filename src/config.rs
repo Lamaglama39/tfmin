@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
@@ -53,13 +53,13 @@ impl Config {
 
     /// Returns the instant before which a release must have been published.
     /// When both settings are present, the earlier (stricter) one wins.
-    pub fn cutoff(&self, now: DateTime<Utc>) -> Result<DateTime<Utc>> {
+    pub fn cutoff(&self, now: Timestamp) -> Result<Timestamp> {
         let by_age = self
             .min_release_age
             .as_deref()
             .map(|s| {
                 parse_age(s).and_then(|d| {
-                    now.checked_sub_signed(d)
+                    now.checked_sub(d)
                         .with_context(|| format!("min-release-age {s:?} is too large"))
                 })
             })
@@ -90,54 +90,58 @@ pub fn find_up(dir: &Path, name: &str) -> Option<PathBuf> {
 }
 
 /// Parses `"7d"`, `"12h"`, `"2w"` etc. A bare number means days.
-pub fn parse_age(s: &str) -> Result<Duration> {
+pub fn parse_age(s: &str) -> Result<SignedDuration> {
     let s = s.trim();
     let split = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
     let (num, unit) = s.split_at(split);
     let n: i64 = num
         .parse()
         .with_context(|| format!("invalid min-release-age {s:?}"))?;
-    // 大きすぎる値で chrono がパニックしないよう、try_* でエラーにする
-    let d = match unit.trim() {
-        "s" => Duration::try_seconds(n),
-        "m" => Duration::try_minutes(n),
-        "h" => Duration::try_hours(n),
-        "" | "d" => Duration::try_days(n),
-        "w" => Duration::try_weeks(n),
+    let unit_secs: i64 = match unit.trim() {
+        "s" => 1,
+        "m" => 60,
+        "h" => 3_600,
+        "" | "d" => 86_400,
+        "w" => 604_800,
         _ => bail!("invalid min-release-age {s:?} (use s, m, h, d or w)"),
     };
-    d.with_context(|| format!("min-release-age {s:?} is too large"))
+    // 大きすぎる値でオーバーフローしないよう、checked_mul でエラーにする
+    let secs = n
+        .checked_mul(unit_secs)
+        .with_context(|| format!("min-release-age {s:?} is too large"))?;
+    Ok(SignedDuration::from_secs(secs))
 }
 
 /// Parses an RFC 3339 timestamp or a `YYYY-MM-DD` date (midnight UTC).
-pub fn parse_date(s: &str) -> Result<DateTime<Utc>> {
-    if let Ok(d) = DateTime::parse_from_rfc3339(s) {
-        return Ok(d.to_utc());
+pub fn parse_date(s: &str) -> Result<Timestamp> {
+    if let Ok(t) = s.parse::<Timestamp>() {
+        return Ok(t);
     }
-    let d = NaiveDate::parse_from_str(s, "%Y-%m-%d")
+    let d = jiff::fmt::strtime::parse("%Y-%m-%d", s)
+        .and_then(|t| t.to_date())
         .with_context(|| format!("invalid exclude-newer {s:?} (use YYYY-MM-DD or RFC 3339)"))?;
-    Ok(d.and_hms_opt(0, 0, 0).unwrap().and_utc())
+    Ok(d.to_zoned_datetime(TimeZone::UTC)?.timestamp())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn at(s: &str) -> DateTime<Utc> {
+    fn at(s: &str) -> Timestamp {
         parse_date(s).unwrap()
     }
 
     #[test]
     fn age_accepts_every_unit_and_bare_days() {
         let cases = [
-            ("30s", Duration::seconds(30)),
-            ("15m", Duration::minutes(15)),
-            ("12h", Duration::hours(12)),
-            ("7d", Duration::days(7)),
-            ("3", Duration::days(3)),
-            ("2w", Duration::weeks(2)),
-            ("0d", Duration::zero()),
-            (" 7d ", Duration::days(7)),
+            ("30s", SignedDuration::from_secs(30)),
+            ("15m", SignedDuration::from_mins(15)),
+            ("12h", SignedDuration::from_hours(12)),
+            ("7d", SignedDuration::from_hours(7 * 24)),
+            ("3", SignedDuration::from_hours(3 * 24)),
+            ("2w", SignedDuration::from_hours(14 * 24)),
+            ("0d", SignedDuration::ZERO),
+            (" 7d ", SignedDuration::from_hours(7 * 24)),
         ];
         for (input, want) in cases {
             assert_eq!(parse_age(input).unwrap(), want, "{input:?}");
@@ -153,18 +157,22 @@ mod tests {
 
     #[test]
     fn age_overflow_is_an_error_not_a_panic() {
+        // 秒数が i64 に収まらない値は parse_age で、日時の範囲を外れる値は cutoff でエラーにする
         assert!(parse_age("99999999999999999999d").is_err());
-        assert!(parse_age("9999999999999w").is_err());
-        let cfg = Config {
-            min_release_age: Some("106751991167d".into()),
-            ..Config::default()
-        };
-        assert!(cfg.cutoff(at("2026-12-08")).is_err());
+        assert!(parse_age("99999999999999999w").is_err());
+        for age in ["106751991167d", "9999999999999w", "4500000d"] {
+            let cfg = Config {
+                min_release_age: Some(age.into()),
+                ..Config::default()
+            };
+            let err = cfg.cutoff(at("2026-12-08")).unwrap_err().to_string();
+            assert!(err.contains("too large"), "{age}: {err}");
+        }
     }
 
     #[test]
     fn date_accepts_plain_dates_and_rfc3339() {
-        assert_eq!(at("2026-12-05").to_rfc3339(), "2026-12-05T00:00:00+00:00");
+        assert_eq!(at("2026-12-05").to_string(), "2026-12-05T00:00:00Z");
         assert_eq!(
             at("2026-12-05T09:00:00+09:00"),
             at("2026-12-05T00:00:00Z"),

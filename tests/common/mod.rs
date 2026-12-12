@@ -2,7 +2,7 @@
 
 #![allow(dead_code)]
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use jiff::Timestamp;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -70,7 +70,7 @@ pub fn mock_recording(
             )
         })
         .collect();
-    let mut tf: Vec<(String, DateTime<Utc>)> = terraform
+    let mut tf: Vec<(String, Timestamp)> = terraform
         .iter()
         .map(|(v, at)| (v.to_string(), at.parse().unwrap()))
         .collect();
@@ -79,12 +79,12 @@ pub fn mock_recording(
         if let Some(body) = routes.get(path) {
             return Some(body.clone());
         }
-        let json = |(v, at): &(String, DateTime<Utc>)| {
+        let json = |(v, at): &(String, Timestamp)| {
             serde_json::json!({
                 "name": "terraform",
                 "version": v,
                 "is_prerelease": v.contains('-'),
-                "timestamp_created": at.to_rfc3339_opts(SecondsFormat::Millis, true),
+                "timestamp_created": format!("{at:.3}"),
             })
         };
         // Releases API と同じく、作成日時の新しい順に after より前のものを最大 limit 件返す
@@ -94,7 +94,7 @@ pub fn mock_recording(
                     .split('&')
                     .find_map(|kv| kv.strip_prefix(&format!("{k}=")))
             };
-            let after: DateTime<Utc> = param("after").unwrap().parse().unwrap();
+            let after: Timestamp = param("after").unwrap().parse().unwrap();
             let limit: usize = param("limit").unwrap().parse().unwrap();
             assert!(limit <= 20, "the real API rejects limit > 20");
             let page: Vec<_> = tf

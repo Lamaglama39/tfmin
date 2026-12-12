@@ -2,7 +2,7 @@
 //! (HashiCorp Releases API).
 
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, SecondsFormat, Utc};
+use jiff::Timestamp;
 use semver::Version;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 
 pub struct Release {
     pub version: Version,
-    pub published_at: DateTime<Utc>,
+    pub published_at: Timestamp,
 }
 
 #[derive(Deserialize)]
@@ -28,7 +28,7 @@ struct Item {
 struct Attributes {
     version: String,
     #[serde(rename = "published-at")]
-    published_at: DateTime<Utc>,
+    published_at: Timestamp,
 }
 
 /// Lists every release of `addr` (e.g. `registry.terraform.io/hashicorp/aws`).
@@ -57,25 +57,25 @@ pub fn releases(addr: &str) -> Result<Vec<Release>> {
 #[derive(Deserialize)]
 struct TerraformRelease {
     version: String,
-    timestamp_created: DateTime<Utc>,
+    timestamp_created: Timestamp,
 }
 
 /// Returns when Terraform `version` was released.
-pub fn terraform_release(version: &Version) -> Result<DateTime<Utc>> {
+pub fn terraform_release(version: &Version) -> Result<Timestamp> {
     let base = releases_base();
     let r: TerraformRelease = get_json(&format!("{base}/v1/releases/terraform/{version}"))?;
     Ok(r.timestamp_created)
 }
 
 /// Lists every Terraform release created before `cutoff`.
-pub fn terraform_releases_before(cutoff: DateTime<Utc>) -> Result<Vec<Release>> {
+pub fn terraform_releases_before(cutoff: Timestamp) -> Result<Vec<Release>> {
     let base = releases_base();
     let mut out = Vec::new();
     let mut after = cutoff;
     loop {
         // API は作成日時の新しい順に最大20件を返し、after は含まない。
         // バックポート（1.17.0 より後の 1.16.7 など）があるので、最大のバージョンを決めるには全件必要
-        let at = after.to_rfc3339_opts(SecondsFormat::Millis, true);
+        let at = format!("{after:.3}");
         let page: Vec<TerraformRelease> =
             get_json(&format!("{base}/v1/releases/terraform?limit=20&after={at}"))?;
         let Some(last) = page.last() else {
