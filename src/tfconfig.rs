@@ -25,6 +25,28 @@ pub fn normalize(source: &str) -> String {
     }
 }
 
+/// Rejects anything but `hostname/namespace/type` made of lowercase letters, digits and dashes
+/// (plus `.` and `:` in the hostname). Addresses come from files in the repository and end up in
+/// registry URLs, the lock file and terminal output.
+pub fn check_addr(addr: &str) -> Result<()> {
+    let part = |p: &str, extra: &[char]| {
+        !p.is_empty()
+            && p.chars().all(|c| {
+                c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || extra.contains(&c)
+            })
+    };
+    let ok = match addr.split('/').collect::<Vec<_>>()[..] {
+        [host, namespace, kind] => {
+            part(host, &['.', ':']) && part(namespace, &[]) && part(kind, &[])
+        }
+        _ => false,
+    };
+    if !ok {
+        bail!("invalid provider address {addr:?}");
+    }
+    Ok(())
+}
+
 pub fn collect(root: &Path) -> Result<Requirements> {
     let mut reqs = Requirements::default();
     for dir in module_dirs(root)? {
@@ -119,6 +141,7 @@ pub fn collect_from_str(text: &str, reqs: &mut Requirements) -> Result<()> {
                 _ => bail!("required_providers.{name}: expected an object"),
             };
             let addr = normalize(&source.unwrap_or_else(|| format!("hashicorp/{name}")));
+            check_addr(&addr)?;
             let list = reqs.providers.entry(addr).or_default();
             list.extend(version);
         }
@@ -151,6 +174,39 @@ mod tests {
         for (input, want) in cases {
             assert_eq!(normalize(input), want, "{input:?}");
         }
+    }
+
+    #[test]
+    fn accepts_only_plain_provider_addresses() {
+        let valid = [
+            "registry.terraform.io/hashicorp/aws",
+            "registry.terraform.io/integrations/github",
+            "app.terraform.io/my-org/foo-bar2",
+            "localhost:8443/acme/foo",
+        ];
+        for addr in valid {
+            assert!(check_addr(addr).is_ok(), "{addr}");
+        }
+        let invalid = [
+            "registry.terraform.io/hashicorp/aws?include=provider-versions&x=$(id)",
+            "registry.terraform.io/hashicorp/../aws",
+            "registry.terraform.io/hashicorp/aws/extra",
+            "hashicorp/aws",
+            "registry.terraform.io//aws",
+            "registry.terraform.io/hashicorp/a ws",
+            "registry.terraform.io/hashicorp/aws\n",
+            "registry.terraform.io/hashicorp/\u{1b}[2J",
+            "registry.terraform.io/HashiCorp/aws",
+            "registry.terraform.io/hashicorp/a_ws",
+            "registry.terraform.io/hashi.corp/aws",
+        ];
+        for addr in invalid {
+            let err = check_addr(addr).unwrap_err().to_string();
+            assert!(err.contains("invalid provider address"), "{addr:?}: {err}");
+        }
+        // 制御文字はエスケープして表示する
+        let err = check_addr("registry.terraform.io/hashicorp/\u{1b}[2J").unwrap_err();
+        assert!(!err.to_string().contains('\u{1b}'), "{err}");
     }
 
     #[test]

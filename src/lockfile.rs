@@ -3,7 +3,8 @@
 use anyhow::{Context, Result, bail};
 use hcl::{BlockLabel, Expression};
 use std::collections::BTreeMap;
-use std::fmt::Write;
+use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::Path;
 
 pub const FILE_NAME: &str = ".terraform.lock.hcl";
@@ -30,8 +31,25 @@ pub fn read(dir: &Path) -> Result<Option<Lock>> {
         .with_context(|| format!("parsing {}", path.display()))
 }
 
+/// Writes the lock file in `dir` through a temporary file and a rename, so a symlink at its path is
+/// replaced rather than followed and a failed write leaves the old file intact.
 pub fn write(dir: &Path, lock: &Lock) -> Result<()> {
-    Ok(std::fs::write(dir.join(FILE_NAME), render(lock))?)
+    let path = dir.join(FILE_NAME);
+    let tmp = dir.join(format!("{FILE_NAME}.tfmin-{}", std::process::id()));
+    // create_new は既存のファイルやシンボリックリンクを開かないので、一時ファイル経由でも外に書き込まない
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .and_then(|mut f| {
+            f.write_all(render(lock).as_bytes())?;
+            f.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&tmp, &path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written.with_context(|| format!("writing {}", path.display()))
 }
 
 pub fn parse(text: &str) -> Result<Lock> {
@@ -48,6 +66,7 @@ pub fn parse(text: &str) -> Result<Lock> {
         if block.identifier() != "provider" {
             bail!("unexpected block {:?}", block.identifier());
         }
+        crate::tfconfig::check_addr(addr)?;
         let mut entry = Entry {
             version: String::new(),
             constraints: None,
@@ -193,25 +212,32 @@ mod tests {
         let cases = [
             ("module \"x\" {}", "unexpected block \"module\""),
             (
-                "provider \"a\" \"b\" {\n  version = \"1.0.0\"\n}",
+                "provider \"registry.terraform.io/x/a\" \"b\" {\n  version = \"1.0.0\"\n}",
                 "unexpected block",
             ),
             ("provider {\n  version = \"1.0.0\"\n}", "unexpected block"),
             ("foo = 1", "unexpected top-level attribute"),
             (
-                "provider \"a\" {\n  version = \"1.0.0\"\n  x = 1\n}",
+                "provider \"registry.terraform.io/x/a\" {\n  version = \"1.0.0\"\n  x = 1\n}",
                 "unexpected attribute \"x\"",
             ),
-            ("provider \"a\" {\n  hashes = []\n}", "missing version"),
             (
-                "provider \"a\" {\n  version = \"1.0.0\"\n  hashes = [1]\n}",
+                "provider \"registry.terraform.io/x/a\" {\n  hashes = []\n}",
+                "missing version",
+            ),
+            (
+                "provider \"registry.terraform.io/x/a\" {\n  version = \"1.0.0\"\n  hashes = [1]\n}",
                 "hashes must be strings",
             ),
             (
-                "provider \"a\" {\n  version = 1\n}",
+                "provider \"registry.terraform.io/x/a\" {\n  version = 1\n}",
                 "unexpected attribute \"version\"",
             ),
-            ("provider \"a\" {", "parse error"),
+            ("provider \"registry.terraform.io/x/a\" {", "parse error"),
+            (
+                "provider \"a\" {\n  version = \"1.0.0\"\n}",
+                "invalid provider address",
+            ),
         ];
         for (text, want) in cases {
             let err = parse(text).unwrap_err().to_string();

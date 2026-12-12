@@ -1310,3 +1310,76 @@ fn global_settings_the_project_does_not_set_still_apply() {
         r.stdout
     );
 }
+
+// ---------------------------------------------------------------- untrusted repository content
+
+#[test]
+fn lock_rejects_a_provider_source_that_would_inject_into_the_registry_url() {
+    let dir = workdir("invalid_addr_tf");
+    config(&dir, "exclude-newer = 2026-12-05\n");
+    write(
+        &dir,
+        "main.tf",
+        "terraform {\n  required_providers {\n    aws = { source = \"hashicorp/aws?include=provider-versions&x=$(id)\" }\n  }\n}\n",
+    );
+    let (reg, requests) = mock_recording(&[("hashicorp/aws", aws_json())], &[]);
+    let r = run(&dir, &reg, &["lock"]);
+    assert_eq!(r.code, 2, "{}{}", r.stdout, r.stderr);
+    assert!(
+        r.stderr.contains("invalid provider address"),
+        "{}",
+        r.stderr
+    );
+    assert!(requests.lock().unwrap().is_empty());
+    assert!(!dir.join(".terraform.lock.hcl").exists());
+}
+
+#[test]
+fn check_rejects_invalid_provider_addresses_in_the_lock_file_without_echoing_control_characters() {
+    let cases = [
+        "registry.terraform.io/hashicorp/aws?include=provider-versions",
+        // HCL の \u001b はエスケープ文字（端末の表示を書き換えられる）
+        "registry.terraform.io/hashicorp/\\u001b[2J",
+    ];
+    for (i, addr) in cases.into_iter().enumerate() {
+        let dir = workdir(&format!("invalid_addr_lock_{i}"));
+        config(
+            &dir,
+            "exclude-newer = 2026-12-05\nexclude = [\"terraform\"]\n",
+        );
+        write(&dir, ".terraform.lock.hcl", &version_only(addr, "6.74.0"));
+        let (reg, requests) = mock_recording(&[("hashicorp/aws", aws_json())], &[]);
+        let r = run(&dir, &reg, &["check"]);
+        assert_eq!(r.code, 2, "{addr}: {}{}", r.stdout, r.stderr);
+        assert!(
+            r.stderr.contains("invalid provider address"),
+            "{}",
+            r.stderr
+        );
+        assert!(!r.stderr.contains('\u{1b}') && !r.stdout.contains('\u{1b}'));
+        assert!(requests.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn lock_replaces_a_symlinked_lock_file_instead_of_writing_through_it() {
+    let dir = workdir("lock_symlink");
+    config(&dir, "exclude-newer = 2026-12-05\n");
+    write(&dir, "main.tf", AWS_AND_NULL_TF);
+    // 悪意のあるリポジトリが、まだ存在しないシェルの起動ファイルを指すリンクを置いた想定
+    let target = dir.join("home/.zshenv");
+    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&target, dir.join(".terraform.lock.hcl")).unwrap();
+    let r = run(&dir, &full_registry(), &["lock"]);
+    assert_eq!(r.code, 0, "{}{}", r.stdout, r.stderr);
+    assert!(!target.exists(), "wrote through the symlink");
+    let meta = std::fs::symlink_metadata(dir.join(".terraform.lock.hcl")).unwrap();
+    assert!(meta.file_type().is_file());
+    assert!(read(&dir, ".terraform.lock.hcl").contains(&version_only(AWS, "6.75.0")));
+    let leftovers: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains(".tfmin-"))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+}
