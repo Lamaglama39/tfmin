@@ -285,8 +285,142 @@ fn terraform_installs_what_lock_picked_and_check_catches_init_upgrade() {
         "{}",
         r.stdout
     );
+    // 3.0.0 の hashes は 2.0.0 には使えないので消し、terraform init に記録し直させる
+    assert_eq!(
+        block(&dir),
+        format!("provider \"{ADDR}\" {{\n  version = \"2.0.0\"\n}}\n")
+    );
     let (ok, out) = terraform(&env, &dir, &["init", "-backend=false"]);
     assert!(ok, "{out}");
     assert!(out.contains("Installing test/dummy v2.0.0"), "{out}");
+    assert!(block(&dir).contains("h1:"), "{}", block(&dir));
+    assert_eq!(run(&dir, &reg, &["check"]).code, 0);
+}
+
+/// The provider block for `ADDR` in the lock file in `dir`.
+fn block(dir: &Path) -> String {
+    let text = std::fs::read_to_string(dir.join(".terraform.lock.hcl")).unwrap();
+    let start = text.find(&format!("provider \"{ADDR}\"")).unwrap();
+    let end = start + text[start..].find("\n}\n").unwrap() + 3;
+    text[start..end].to_string()
+}
+
+/// `lock` keeps a Terraform-written entry (with hashes) byte for byte while it is allowed.
+/// `lock --upgrade` moves it to the newest allowed version as a version-only entry, `terraform init`
+/// installs that version and records hashes again, and after that neither command changes the file.
+/// Also pins down what `terraform init -lockfile=readonly` (the CI step) does at each point.
+#[test]
+#[ignore = "needs terraform and zip"]
+fn lock_keeps_hashes_and_upgrade_hands_hash_recording_back_to_terraform_init() {
+    let env = mirror("compat_upgrade");
+    let dir = workdir("compat_upgrade_project");
+    let mut releases: Vec<(&str, &str)> = VERSIONS
+        .iter()
+        .map(|v| (*v, "2020-01-01T00:00:00Z"))
+        .collect();
+    // 3.0.0 だけ基準日より後に公開されたことにする
+    releases.last_mut().unwrap().1 = "2026-12-06T00:00:00Z";
+    let reg = registry(&[("test/dummy", provider_json(&releases))]);
+    write(
+        &dir,
+        ".tfmin.toml",
+        "exclude-newer = 2026-12-05\nexclude = [\"terraform\"]\n",
+    );
+
+    // Terraform が 1.0.5 をロックし、hashes を記録する。その後 required_providers を緩める
+    write(&dir, "main.tf", &main_tf("1.0.5"));
+    let (ok, out) = terraform(&env, &dir, &["init", "-backend=false"]);
+    assert!(ok, "{out}");
+    write(&dir, "main.tf", &main_tf(">= 1.0"));
+    let (ok, out) = terraform(&env, &dir, &["init", "-backend=false"]);
+    assert!(ok, "{out}");
+    let by_terraform = std::fs::read_to_string(dir.join(".terraform.lock.hcl")).unwrap();
+    assert!(
+        block(&dir).contains("version     = \"1.0.5\""),
+        "{by_terraform}"
+    );
+    assert!(block(&dir).contains("h1:"), "{by_terraform}");
+
+    // lock: 1.0.5 は制約も基準日も満たすので、hashes を含めて1文字も変えない
+    let r = run(&dir, &reg, &["lock"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(
+        r.stdout.contains(&format!("keep     {ADDR} 1.0.5")),
+        "{}",
+        r.stdout
+    );
+    let after_lock = std::fs::read_to_string(dir.join(".terraform.lock.hcl")).unwrap();
+    assert_eq!(after_lock, by_terraform);
+    let (ok, out) = terraform(
+        &env,
+        &dir,
+        &["init", "-backend=false", "-lockfile=readonly"],
+    );
+    assert!(ok, "{out}");
+    assert!(!out.contains("Provider lock file not updated"), "{out}");
+
+    // lock --upgrade: 基準日前の最新 2.0.0 にし、version だけのエントリーにする（3.0.0 は選ばない）
+    let r = run(&dir, &reg, &["lock", "--upgrade"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(
+        r.stdout
+            .contains(&format!("update   {ADDR} 1.0.5 -> 2.0.0")),
+        "{}",
+        r.stdout
+    );
+    assert_eq!(
+        block(&dir),
+        format!("provider \"{ADDR}\" {{\n  version = \"2.0.0\"\n}}\n")
+    );
+
+    // この状態で readonly を実行すると、Terraform はハッシュを照合できないまま 2.0.0 を入れ、
+    // 警告だけ出して成功する。ロックファイルは書き換わらない。だから手元で terraform init してからコミットする
+    let (ok, out) = terraform(
+        &env,
+        &dir,
+        &["init", "-backend=false", "-lockfile=readonly"],
+    );
+    assert!(ok, "{out}");
+    assert!(out.contains("Provider lock file not updated"), "{out}");
+    assert!(!block(&dir).contains("h1:"));
+
+    // terraform init が 2.0.0 を使い、constraints と hashes を記録し直す
+    let (ok, out) = terraform(&env, &dir, &["init", "-backend=false"]);
+    assert!(ok, "{out}");
+    assert!(
+        out.contains("Reusing previous version of test/dummy"),
+        "{out}"
+    );
+    let recorded = std::fs::read_to_string(dir.join(".terraform.lock.hcl")).unwrap();
+    assert!(
+        block(&dir).contains("version     = \"2.0.0\""),
+        "{recorded}"
+    );
+    assert!(
+        // Terraform は制約を正規化して書く
+        block(&dir).contains("constraints = \">= 1.0.0\""),
+        "{recorded}"
+    );
+    assert!(block(&dir).contains("h1:"), "{recorded}");
+
+    // 2.0.0 が許可される最新なので、lock も lock --upgrade も変更しない（hashes も残る）
+    for args in [&["lock"][..], &["lock", "--upgrade"][..]] {
+        let r = run(&dir, &reg, args);
+        assert_eq!(r.code, 0, "{args:?}: {}", r.stderr);
+        assert!(
+            r.stdout.contains(&format!("keep     {ADDR} 2.0.0")),
+            "{args:?}: {}",
+            r.stdout
+        );
+        let again = std::fs::read_to_string(dir.join(".terraform.lock.hcl")).unwrap();
+        assert_eq!(again, recorded, "{args:?}");
+    }
+    let (ok, out) = terraform(
+        &env,
+        &dir,
+        &["init", "-backend=false", "-lockfile=readonly"],
+    );
+    assert!(ok, "{out}");
+    assert!(!out.contains("Provider lock file not updated"), "{out}");
     assert_eq!(run(&dir, &reg, &["check"]).code, 0);
 }

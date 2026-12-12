@@ -142,6 +142,9 @@ terraform init -lockfile=readonly  # ロックファイルを書き換えさせ�
 
 GitHub Actionsでの例は、[Terraform本体](#terraform本体)を参照してください。
 
+`tfmin lock`でエントリーが変わったときは、手元で`terraform init`（または`terraform providers lock`）を実行し、ハッシュを記録してからロックファイルをコミットしてください。
+`version`だけのエントリーのままコミットすると、CIの`terraform init -lockfile=readonly`は警告を出すだけで失敗せず、ハッシュを照合しないままプロバイダーをインストールします。
+
 ### 終了コード
 
 | コード | 意味 |

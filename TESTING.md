@@ -52,6 +52,9 @@ python3 scripts/mutation-test.py            # checks that the tests catch every 
 | `terraform init` accepts the written file, reuses the version and records hashes; the result is left untouched by `lock` | `lock_selects_the_same_version_as_terraform_for_every_constraint` |
 | Unknown content is an error instead of being dropped | `rejects_content_it_would_otherwise_drop`, `lock_fails_on_a_lock_file_it_cannot_parse` |
 | Entries for providers no longer in the config are kept | `lock_keeps_entries_for_providers_that_are_no_longer_required` |
+| With real Terraform: `lock` keeps a Terraform-written entry with its hashes byte for byte; `lock --upgrade` moves it to the newest allowed version as a version-only entry (never the too-new one); `terraform init` records constraints and hashes again; afterwards `lock` and `lock --upgrade` change nothing | `lock_keeps_hashes_and_upgrade_hands_hash_recording_back_to_terraform_init` |
+| With real Terraform: a rollback by `lock` drops the hashes of the too-new version and `terraform init` records the old version's hashes | `terraform_installs_what_lock_picked_and_check_catches_init_upgrade` |
+| With real Terraform: `terraform init -lockfile=readonly` on a version-only entry only warns (`Provider lock file not updated`), installs without checking hashes and leaves the file as is; with recorded hashes it passes silently | `lock_keeps_hashes_and_upgrade_hands_hash_recording_back_to_terraform_init` |
 
 ### `check`, config and errors
 
