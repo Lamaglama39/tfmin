@@ -7,6 +7,7 @@ use std::path::Path;
 
 const AWS: &str = "registry.terraform.io/hashicorp/aws";
 const NULL: &str = "registry.terraform.io/hashicorp/null";
+const RANDOM: &str = "registry.terraform.io/hashicorp/random";
 
 fn aws_json() -> String {
     provider_json(&[
@@ -100,13 +101,13 @@ fn lock_writes_the_newest_allowed_version_of_each_provider() {
     );
     assert!(
         r.stdout
-            .contains(&format!("update   {AWS} (none) -> 6.75.0")),
+            .contains(&format!("update    {AWS} (none) -> 6.75.0")),
         "{}",
         r.stdout
     );
     assert!(
         r.stdout
-            .contains(&format!("update   {NULL} (none) -> 3.3.2")),
+            .contains(&format!("update    {NULL} (none) -> 3.3.2")),
         "{}",
         r.stdout
     );
@@ -161,7 +162,7 @@ fn lock_keeps_allowed_versions_and_leaves_the_file_byte_identical() {
     let r = run(&dir, &full_registry(), &["lock"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert_eq!(read(&dir, ".terraform.lock.hcl"), real_lock_file());
-    assert_eq!(r.stdout.matches("keep     ").count(), 3, "{}", r.stdout);
+    assert_eq!(r.stdout.matches("keep      ").count(), 3, "{}", r.stdout);
     assert!(!r.stdout.contains("wrote"), "{}", r.stdout);
 }
 
@@ -180,11 +181,75 @@ fn lock_replaces_only_too_new_entries_and_preserves_the_rest_byte_for_byte() {
     assert_eq!(r.code, 0, "{}", r.stderr);
     let want = replace_block(&real_lock_file(), NULL, &version_only(NULL, "3.3.0"));
     assert_eq!(read(&dir, ".terraform.lock.hcl"), want);
+    // 下げたことと理由を表示し、ハッシュを記録し直すよう警告する
     assert!(
-        r.stdout
-            .contains(&format!("update   {NULL} 3.3.2 -> 3.3.0")),
+        r.stdout.contains(&format!(
+            "downgrade {NULL} 3.3.2 -> 3.3.0 (3.3.2 was published after the cutoff, at 2026-09-10T15:58:55Z)"
+        )),
         "{}",
         r.stdout
+    );
+    assert!(
+        r.stderr.contains(
+            "warning: 1 provider(s) were downgraded and their hashes removed; run `terraform init`"
+        ),
+        "{}",
+        r.stderr
+    );
+}
+
+#[test]
+fn lock_labels_a_downgrade_caused_by_constraints_and_plain_updates_differently() {
+    let dir = workdir("lock_downgrade_constraints");
+    config(
+        &dir,
+        "exclude-newer = 2026-12-05
+",
+    );
+    // 6.75.0 をロックした後、required_providers を < 6.75 に締めた想定
+    write(
+        &dir,
+        "main.tf",
+        "terraform {\n  required_providers {\n    aws = { source = \"hashicorp/aws\", version = \"< 6.75\" }\n    null = { source = \"hashicorp/null\" }\n    random = { source = \"hashicorp/random\" }\n  }\n}\n",
+    );
+    // random は Registry にないバージョン（取り下げられた想定）
+    write(
+        &dir,
+        ".terraform.lock.hcl",
+        &[
+            version_only(AWS, "6.75.0"),
+            version_only(NULL, "3.3.0"),
+            version_only(RANDOM, "9.9.9"),
+        ]
+        .join("\n"),
+    );
+    let r = run(&dir, &full_registry(), &["lock", "--upgrade"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(
+        r.stdout.contains(&format!(
+            "downgrade {AWS} 6.75.0 -> 6.74.0 (6.75.0 does not match [\"< 6.75\"])"
+        )),
+        "{}",
+        r.stdout
+    );
+    // 上げるのは update のまま
+    assert!(
+        r.stdout
+            .contains(&format!("update    {NULL} 3.3.0 -> 3.3.2")),
+        "{}",
+        r.stdout
+    );
+    assert!(
+        r.stdout.contains(&format!(
+            "downgrade {RANDOM} 9.9.9 -> 3.9.1 (9.9.9 is not in the registry)"
+        )),
+        "{}",
+        r.stdout
+    );
+    assert!(
+        r.stderr.contains("warning: 2 provider(s) were downgraded"),
+        "{}",
+        r.stderr
     );
 }
 
@@ -310,12 +375,12 @@ fn lock_skips_excluded_providers_without_contacting_the_registry() {
         "{lock}"
     );
     assert!(
-        r.stdout.contains(&format!("skip     {NULL}")),
+        r.stdout.contains(&format!("skip      {NULL}")),
         "{}",
         r.stdout
     );
     assert!(
-        r.stdout.contains("skip     example.com/acme/private"),
+        r.stdout.contains("skip      example.com/acme/private"),
         "{}",
         r.stdout
     );

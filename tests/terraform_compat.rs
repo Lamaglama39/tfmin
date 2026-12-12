@@ -281,7 +281,9 @@ fn terraform_installs_what_lock_picked_and_check_catches_init_upgrade() {
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(
         r.stdout
-            .contains(&format!("update   {ADDR} 3.0.0 -> 2.0.0")),
+            .contains(&format!(
+                "downgrade {ADDR} 3.0.0 -> 2.0.0 (3.0.0 was published after the cutoff, at 2026-12-06T00:00:00Z)"
+            )),
         "{}",
         r.stdout
     );
@@ -345,7 +347,7 @@ fn lock_keeps_hashes_and_upgrade_hands_hash_recording_back_to_terraform_init() {
     let r = run(&dir, &reg, &["lock"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(
-        r.stdout.contains(&format!("keep     {ADDR} 1.0.5")),
+        r.stdout.contains(&format!("keep      {ADDR} 1.0.5")),
         "{}",
         r.stdout
     );
@@ -364,7 +366,7 @@ fn lock_keeps_hashes_and_upgrade_hands_hash_recording_back_to_terraform_init() {
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(
         r.stdout
-            .contains(&format!("update   {ADDR} 1.0.5 -> 2.0.0")),
+            .contains(&format!("update    {ADDR} 1.0.5 -> 2.0.0")),
         "{}",
         r.stdout
     );
@@ -408,7 +410,7 @@ fn lock_keeps_hashes_and_upgrade_hands_hash_recording_back_to_terraform_init() {
         let r = run(&dir, &reg, args);
         assert_eq!(r.code, 0, "{args:?}: {}", r.stderr);
         assert!(
-            r.stdout.contains(&format!("keep     {ADDR} 2.0.0")),
+            r.stdout.contains(&format!("keep      {ADDR} 2.0.0")),
             "{args:?}: {}",
             r.stdout
         );

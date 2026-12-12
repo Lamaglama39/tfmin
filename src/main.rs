@@ -203,33 +203,51 @@ fn lock(
     }
     let mut lock = lockfile::read(dir)?.unwrap_or_default();
     let mut changed = false;
+    let mut downgraded = 0;
     for (addr, sources) in &reqs {
         if excluded.contains(addr) {
-            println!("skip     {addr}");
+            println!("skip      {addr}");
             continue;
         }
         let constraints = Constraints::parse(sources).with_context(|| addr.clone())?;
         let releases = registry::releases(addr)?;
         let current = lock.get(addr).map(|e| e.version.clone());
         let locked = current.as_deref().filter(|_| !upgrade);
-        let picked = select(&releases, &constraints, cutoff, locked)
-            .with_context(|| {
-                format!("{addr}: no release matching {sources:?} was published before the cutoff")
-            })?
-            .to_string();
-        if current.as_deref() == Some(picked.as_str()) {
-            println!("keep     {addr} {picked}");
+        let picked = select(&releases, &constraints, cutoff, locked).with_context(|| {
+            format!("{addr}: no release matching {sources:?} was published before the cutoff")
+        })?;
+        if current.as_deref() == Some(picked.to_string().as_str()) {
+            println!("keep      {addr} {picked}");
             continue;
         }
-        println!(
-            "update   {addr} {} -> {picked}",
-            current.as_deref().unwrap_or("(none)")
-        );
+        let from = current.as_deref().unwrap_or("(none)");
+        // 下げるのは、ロック済みのバージョンが基準日以降の公開か制約外のとき。気づけるよう理由を添えて目立たせる
+        match current
+            .as_deref()
+            .and_then(|v| Version::parse(v).ok())
+            .filter(|old| picked < *old)
+        {
+            Some(old) => {
+                let why = match releases.iter().find(|r| r.version == old) {
+                    Some(r) if r.published_at >= cutoff => {
+                        format!(
+                            "{old} was published after the cutoff, at {:.0}",
+                            r.published_at
+                        )
+                    }
+                    Some(_) => format!("{old} does not match {sources:?}"),
+                    None => format!("{old} is not in the registry"),
+                };
+                println!("downgrade {addr} {from} -> {picked} ({why})");
+                downgraded += 1;
+            }
+            None => println!("update    {addr} {from} -> {picked}"),
+        }
         // version だけを書くと、terraform init がそのバージョンを入れて constraints と hashes を補う
         lock.insert(
             addr.clone(),
             lockfile::Entry {
-                version: picked,
+                version: picked.to_string(),
                 constraints: None,
                 hashes: vec![],
             },
@@ -241,6 +259,11 @@ fn lock(
         println!(
             "wrote {}; run `terraform init` (or `terraform providers lock -platform=...`) to record hashes",
             dir.join(lockfile::FILE_NAME).display()
+        );
+    }
+    if downgraded > 0 {
+        eprintln!(
+            "warning: {downgraded} provider(s) were downgraded and their hashes removed; run `terraform init` to install them and record their hashes, then commit the lock file"
         );
     }
     Ok(ExitCode::SUCCESS)

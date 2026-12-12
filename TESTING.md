@@ -52,6 +52,7 @@ python3 scripts/mutation-test.py            # checks that the tests catch every 
 | `terraform init` accepts the written file, reuses the version and records hashes; the result is left untouched by `lock` | `lock_selects_the_same_version_as_terraform_for_every_constraint` |
 | Unknown content is an error instead of being dropped | `rejects_content_it_would_otherwise_drop`, `lock_fails_on_a_lock_file_it_cannot_parse` |
 | Entries for providers no longer in the config are kept | `lock_keeps_entries_for_providers_that_are_no_longer_required` |
+| A lowered version is labelled `downgrade` with its reason (published after the cutoff, outside the constraints, not in the registry) and a warning to record hashes; raised versions stay `update` | `lock_replaces_only_too_new_entries_and_preserves_the_rest_byte_for_byte`, `lock_labels_a_downgrade_caused_by_constraints_and_plain_updates_differently`, `terraform_installs_what_lock_picked_and_check_catches_init_upgrade` |
 | With real Terraform: `lock` keeps a Terraform-written entry with its hashes byte for byte; `lock --upgrade` moves it to the newest allowed version as a version-only entry (never the too-new one); `terraform init` records constraints and hashes again; afterwards `lock` and `lock --upgrade` change nothing | `lock_keeps_hashes_and_upgrade_hands_hash_recording_back_to_terraform_init` |
 | With real Terraform: a rollback by `lock` drops the hashes of the too-new version and `terraform init` records the old version's hashes | `terraform_installs_what_lock_picked_and_check_catches_init_upgrade` |
 | With real Terraform: `terraform init -lockfile=readonly` on a version-only entry only warns (`Provider lock file not updated`), installs without checking hashes and leaves the file as is; with recorded hashes it passes silently | `lock_keeps_hashes_and_upgrade_hands_hash_recording_back_to_terraform_init` |
@@ -105,11 +106,11 @@ python3 scripts/mutation-test.py            # checks that the tests catch every 
 
 ## Mutation testing
 
-`scripts/mutation-test.py` injects 69 bugs one at a time, such as `<` turned into `<=` at the
+`scripts/mutation-test.py` injects 71 bugs one at a time, such as `<` turned into `<=` at the
 cutoff, the `~>` upper bound widened, the prerelease rule removed, `exclude` ignored, stale hashes
 kept, an unpinned Terraform accepted, the Releases API read only up to its first page, exit
 code 1 turned into 0, a provider requested twice, the global config overriding the project, or `install.sh` skipping the checksum. `cargo test` must fail (or time out)
-for every one. The last run killed 69 of 69.
+for every one. The last run killed 71 of 71.
 
 ## Not covered
 
