@@ -186,5 +186,6 @@ Terraformのバージョンを別の方法で固定している場合は、`excl
 ## 制約事項
 
 - 対象は`registry.terraform.io`のプロバイダーだけです。それ以外は`exclude`に入れる必要があります。
+- 設定ファイルは親ディレクトリもたどって探します。他のユーザーが書き込める場所（`/tmp`など）の下では実行しないでください。置かれた設定ファイルで`exclude`などを変えられてしまいます。
 - Terraform本体は`.terraform-version`でだけ確認します。また、`tfmin lock`はTerraform本体のバージョンを変更しません。
 - `tfmin lock`は、`*.tf.json`ファイルと、`required_providers`に書かれていないプロバイダーを読みません。ただし、ロックファイルに記載があれば`tfmin check`で検出できます。

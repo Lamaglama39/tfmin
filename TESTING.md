@@ -91,6 +91,14 @@ python3 scripts/mutation-test.py            # checks that the tests catch every 
 | Picks the asset for Linux and macOS on x86_64 and arm64, installs to `~/.local/bin` and says when it is not on `PATH` | `installs_the_latest_release_for_each_platform` |
 | `TFMIN_VERSION` with or without `v`, `TFMIN_INSTALL_DIR`, no `PATH` hint when already on it | `installs_a_pinned_version_with_or_without_the_v_prefix` |
 | A checksum mismatch, an unknown platform or a missing release fails without installing anything | `refuses_an_asset_whose_checksum_does_not_match`, `rejects_unsupported_platforms`, `fails_when_the_release_does_not_exist` |
+| Plain HTTP is refused before connecting | `refuses_plain_http_without_connecting` |
+
+### Untrusted repository content
+
+| Behavior | Tests |
+| --- | --- |
+| Provider addresses that are not `hostname/namespace/type` (URL injection such as `?` or `$(...)`, control characters) are rejected before any request, in `.tf` files and in the lock file, and are echoed escaped | `accepts_only_plain_provider_addresses`, `lock_rejects_a_provider_source_that_would_inject_into_the_registry_url`, `check_rejects_invalid_provider_addresses_in_the_lock_file_without_echoing_control_characters` |
+| A symlinked lock file is replaced instead of written through, and no temporary file is left | `lock_replaces_a_symlinked_lock_file_instead_of_writing_through_it` |
 
 ## Mutation testing
 
@@ -106,7 +114,8 @@ for every one. The last run killed 69 of 69.
 - The real `registry.terraform.io` and Releases API are only exercised manually; tests use a recorded
   registry response and a mock of the Releases API that follows its observed paging (`limit` <= 20,
   `after` exclusive, newest first).
-- HTTP timeouts: requests have no timeout, so a hanging registry blocks the command.
+- HTTP timeouts (30 s per call) were checked manually against a server that accepts and never answers:
+  `check` exited with code 2 and `timeout: global`.
 - Connection reuse: the mock closes every connection, so tests cannot see it. A keep-alive server
   showed that `check` sent its four requests over one connection (one per connection before).
 - Windows paths.
