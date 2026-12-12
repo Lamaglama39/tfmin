@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the tfmin binary from GitHub Releases.
 #
-#   curl -fsSL https://raw.githubusercontent.com/Lamaglama39/tfmin/main/install.sh | sh
+#   curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/Lamaglama39/tfmin/main/install.sh | sh
 #
 # Environment variables:
 #   TFMIN_VERSION      release to install, e.g. v0.1.0 (default: latest)
@@ -43,8 +43,9 @@ main() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   echo "downloading $url/$asset"
-  curl -fsSL -o "$tmp/$asset" "$url/$asset"
-  curl -fsSL -o "$tmp/$asset.sha256" "$url/$asset.sha256"
+  # 平文の HTTP やリダイレクトでの HTTP への切り替えを拒否する（file はテストでローカルのファイルを使うため）
+  curl --proto '=https,file' --proto-redir '=https' --tlsv1.2 -fsSL -o "$tmp/$asset" "$url/$asset"
+  curl --proto '=https,file' --proto-redir '=https' --tlsv1.2 -fsSL -o "$tmp/$asset.sha256" "$url/$asset.sha256"
   (
     cd "$tmp"
     if command -v sha256sum >/dev/null; then

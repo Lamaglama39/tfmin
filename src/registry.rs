@@ -112,6 +112,8 @@ static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
             env!("CARGO_PKG_VERSION"),
             " (+https://github.com/Lamaglama39/tfmin)"
         ))
+        // 応答しないサーバーで CI が止まり続けないようにする
+        .timeout_global(Some(std::time::Duration::from_secs(30)))
         .build()
         .into()
 });

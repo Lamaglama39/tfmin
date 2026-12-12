@@ -67,6 +67,7 @@ M = [
     ("src/tfconfig.rs", "            check_addr(&addr)?;\n", "", "security: provider source from .tf not validated"),
     ("src/lockfile.rs", "        crate::tfconfig::check_addr(addr)?;\n", "", "security: lock file address not validated"),
     ("src/lockfile.rs", ".and_then(|()| std::fs::rename(&tmp, &path));", ".and_then(|()| std::fs::copy(&tmp, &path).map(|_| ()));", "security: lock file written through a symlink"),
+    ("install.sh", "curl --proto '=https,file' --proto-redir '=https' --tlsv1.2 -fsSL -o \"$tmp/$asset\" ", "curl -fsSL -o \"$tmp/$asset\" ", "install: plain http allowed"),
     ("install.sh", "aarch64 | arm64) arch=aarch64 ;;", "aarch64) arch=aarch64 ;;", "install: arm64 not mapped"),
     ("install.sh", "Darwin) os=apple-darwin ;;", "Darwin) os=unknown-linux-musl ;;", "install: macOS gets the Linux binary"),
     ("install.sh", '|| fail "checksum mismatch for $asset"', "|| true", "install: checksum not enforced"),

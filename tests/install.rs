@@ -176,3 +176,32 @@ fn fails_when_the_release_does_not_exist() {
     assert!(stdout(&out).contains(url), "{}", stdout(&out));
     assert!(!root.join("home/.local/bin/tfmin").exists());
 }
+
+#[test]
+fn refuses_plain_http_without_connecting() {
+    let root = workdir("install-http");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    // 接続されたら数えてすぐ閉じる（curl が応答待ちで止まらないように）
+    let connections = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = connections.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            drop(stream);
+        }
+    });
+    let out = install(
+        &root,
+        "Linux",
+        "x86_64",
+        &[("TFMIN_GITHUB_URL", Path::new(&url))],
+    );
+    assert!(!out.status.success());
+    assert_eq!(
+        connections.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "curl connected over plain http"
+    );
+    assert!(!root.join("home/.local/bin/tfmin").exists());
+}

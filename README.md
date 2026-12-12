@@ -18,7 +18,7 @@ GitHub Releasesからビルド済みのバイナリを取得し、`~/.local/bin`
 対応しているのは、Linux（x86_64、aarch64）とmacOS（x86_64、arm64）です。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Lamaglama39/tfmin/main/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/Lamaglama39/tfmin/main/install.sh | sh
 ```
 
 次の環境変数で、バージョンとインストール先を変えられます。
@@ -29,7 +29,7 @@ curl -fsSL https://raw.githubusercontent.com/Lamaglama39/tfmin/main/install.sh |
 | `TFMIN_INSTALL_DIR` | インストール先のディレクトリ | `~/.local/bin` |
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Lamaglama39/tfmin/main/install.sh | TFMIN_VERSION=v0.1.0 sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/Lamaglama39/tfmin/main/install.sh | TFMIN_VERSION=v0.1.0 sh
 ```
 
 ### Cargo
