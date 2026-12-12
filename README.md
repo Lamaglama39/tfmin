@@ -10,6 +10,19 @@ Terraformとプロバイダー向けの`minimumReleaseAge`／`exclude-newer`で�
   - `.terraform.lock.hcl`のプロバイダーや、`.terraform-version`で固定したTerraformのバージョンが基準日時以降に公開されていると、終了コード1で失敗します
   - Terraformのバージョンが固定されていない場合も失敗します
 
+## 動作環境
+
+| 項目 | 内容 |
+| --- | --- |
+| OS | Linux（x86_64、aarch64）、macOS（x86_64、arm64）。Windowsでは確認していません |
+| ネットワーク | `registry.terraform.io`と`api.releases.hashicorp.com`へのHTTPS（443番ポート）。プロキシは環境変数`HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY`、`NO_PROXY`で指定できます |
+| Terraform | `tfmin`の実行には不要です（`tfmin`は`terraform`を実行しません）。ロックファイルの扱いはTerraform 1.16で確認しています |
+| インストールスクリプト | `curl`、`tar`、`sha256sum`または`shasum` |
+| ソースからビルドする場合 | Rust 1.88以降 |
+
+Linux向けのバイナリは静的リンクなので、glibcのバージョンやディストリビューションに依存しません。
+CA証明書はバイナリに組み込んであるので、OSにCA証明書が入っていないコンテナでも動きます。
+
 ## インストール
 
 ### インストールスクリプト（Linux、macOS）
@@ -30,6 +43,20 @@ curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/Lamaglam
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/Lamaglama39/tfmin/main/install.sh | TFMIN_VERSION=v0.1.0 sh
+```
+
+### 手動でインストールする
+
+GitHub Releasesから、プラットフォームに合う`tfmin-<ターゲット>.tar.gz`と、そのハッシュ値を書いた`.sha256`ファイルを取得します。
+ハッシュ値を照合してから展開し、`PATH`の通ったディレクトリに置きます（インストールスクリプトも同じ照合をしています）。
+
+```sh
+target=aarch64-apple-darwin  # x86_64-apple-darwin、x86_64-unknown-linux-musl、aarch64-unknown-linux-musl
+url=https://github.com/Lamaglama39/tfmin/releases/latest/download
+curl --proto '=https' --tlsv1.2 -fsSLO "$url/tfmin-$target.tar.gz" -O "$url/tfmin-$target.tar.gz.sha256"
+shasum -a 256 -c "tfmin-$target.tar.gz.sha256"  # Linuxではsha256sum -cでも可
+tar -xzf "tfmin-$target.tar.gz"
+mv tfmin ~/.local/bin/
 ```
 
 ### Cargo
@@ -128,7 +155,7 @@ terraform init   # ロックしたバージョンをインストールし、ハ�
   - 変えたエントリーは`version`だけになり、ハッシュは消えます（ハッシュはバージョンごとの値のため）。
   - バージョンを下げたときは、`downgrade`と理由（基準日以降の公開、制約外、Registryにない）を表示し、警告を出します。
 
-    ```
+    ```text
     downgrade registry.terraform.io/hashicorp/aws 6.75.0 -> 6.74.0 (6.75.0 was published after the cutoff, at 2026-12-03T20:04:31Z)
     ```
 
@@ -153,6 +180,18 @@ GitHub Actionsでの例は、[Terraform本体](#terraform本体)を参照して�
 
 `tfmin lock`でエントリーが変わったときは、手元で`terraform init`（または`terraform providers lock`）を実行し、ハッシュを記録してからロックファイルをコミットしてください。
 `version`だけのエントリーのままコミットすると、CIの`terraform init -lockfile=readonly`は警告を出すだけで失敗せず、ハッシュを照合しないままプロバイダーをインストールします。
+
+### オプション
+
+オプションは`tfmin check`と`tfmin lock`で共通です（`--upgrade`を除く）。`tfmin --help`でも確認できます。
+
+| オプション | 意味 |
+| --- | --- |
+| `--dir <DIR>` | Terraformのルートモジュールのディレクトリ（既定値はカレントディレクトリ） |
+| `--config <FILE>` | 設定ファイルを指定します。指定したファイルだけを読み、グローバル設定は読みません |
+| `--min-release-age <AGE>` | 設定ファイルの`min-release-age`を上書きします（例：`7d`） |
+| `--exclude-newer <DATE>` | 設定ファイルの`exclude-newer`を上書きします（例：`2026-12-01`） |
+| `--upgrade` | `tfmin lock`だけで使えます。許可されているロック済みのバージョンも選び直します |
 
 ### 終了コード
 
@@ -201,3 +240,11 @@ Terraformのバージョンを別の方法で固定している場合は、`excl
 - 設定ファイルは親ディレクトリもたどって探します。他のユーザーが書き込める場所（`/tmp`など）の下では実行しないでください。置かれた設定ファイルで`exclude`などを変えられてしまいます。
 - Terraform本体は`.terraform-version`でだけ確認します。また、`tfmin lock`はTerraform本体のバージョンを変更しません。
 - `tfmin lock`は、`*.tf.json`ファイルと、`required_providers`に書かれていないプロバイダーを読みません。ただし、ロックファイルに記載があれば`tfmin check`で検出できます。
+- CA証明書は、バイナリに組み込んだもの（Mozillaのルート証明書）だけを使い、OSの証明書ストアは使いません。そのため、独自のルート証明書でTLSを中継するプロキシ（社内のSSLインスペクションなど）の下では接続できません。
+
+## 開発
+
+- テストの実行方法と、テストで確認している内容は[TESTING.md](TESTING.md)にまとめています。
+- `v`で始まるタグ（`v0.2.0`など）をpushすると、GitHub Actionsがビルドし、GitHub Releasesに公開します。
+  - 公開するファイルは、各プラットフォームの`tfmin-<ターゲット>.tar.gz`と、そのハッシュ値を書いた`.sha256`です。
+  - タグを付ける前に、`Cargo.toml`の`version`をタグに合わせてください（`tfmin --version`に表示されます）。
