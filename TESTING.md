@@ -11,9 +11,9 @@ python3 scripts/mutation-test.py            # checks that the tests catch every 
 | Where | Kind | What it uses |
 | --- | --- | --- |
 | `src/*.rs` (`mod tests`) | Unit tests for each module | Pure functions only |
-| `tests/cli.rs` | Black-box tests of the built binary | Mock Terraform Registry and Releases API on localhost (`TF_MIN_RELEASE_AGE_REGISTRY_URL`, `TF_MIN_RELEASE_AGE_RELEASES_URL`); HOME points to a missing directory unless a test sets one, so a developer's own global config cannot leak in |
+| `tests/cli.rs` | Black-box tests of the built binary | Mock Terraform Registry and Releases API on localhost (`TFMIN_REGISTRY_URL`, `TFMIN_RELEASES_URL`); HOME points to a missing directory unless a test sets one, so a developer's own global config cannot leak in |
 | `tests/terraform_compat.rs` | Differential tests against `terraform` | Fake providers in a filesystem mirror, mock registry |
-| `tests/install.rs` | Runs `install.sh` | Fake GitHub Releases on disk via `file://` (`TF_MIN_RELEASE_AGE_GITHUB_URL`), fake `uname` |
+| `tests/install.rs` | Runs `install.sh` | Fake GitHub Releases on disk via `file://` (`TFMIN_GITHUB_URL`), fake `uname` |
 | `tests/fixtures/registry-hashicorp-null.json` | Real registry response (recorded 2026-12-08) | |
 | `tests/fixtures/terraform.lock.hcl` | Real lock file written by `terraform init` 1.16 | |
 | `scripts/mutation-test.py` | Mutation testing | `cargo test` |
@@ -61,7 +61,7 @@ python3 scripts/mutation-test.py            # checks that the tests catch every 
 | The full incident flow: `init -upgrade` brings in a too-new version, `check` fails, `lock` rolls it back, `init` installs the old one | `terraform_installs_what_lock_picked_and_check_catches_init_upgrade` |
 | `exclude` skips providers without contacting the registry, for both commands | `*_skips_excluded_providers_without_contacting_the_registry` |
 | Config lookup: `--dir`, parent directories, nearest file wins, `--config` | `config_*`, `the_nearest_config_file_wins`, `dir_flag_selects_the_terraform_directory_and_its_config` |
-| Global `~/.tf-min-release-age.toml`: used when the project has none; the project wins key by key; `exclude` is replaced, not merged; keys the project does not set still apply; read once from a project under home (also through `/var` -> `/private/var`); ignored with `--config`; errors name the file | `global_*`, `project_config_overrides_the_global_one_key_by_key`, `config_flag_ignores_the_global_config`, `a_broken_global_config_is_an_error` |
+| Global `~/.tfmin.toml`: used when the project has none; the project wins key by key; `exclude` is replaced, not merged; keys the project does not set still apply; read once from a project under home (also through `/var` -> `/private/var`); ignored with `--config`; errors name the file | `global_*`, `project_config_overrides_the_global_one_key_by_key`, `config_flag_ignores_the_global_config`, `a_broken_global_config_is_an_error` |
 | Registry errors (404, non-registry hosts, non-semver versions) | `lock_fails_when_the_registry_does_not_know_the_provider`, `lock_fails_for_providers_outside_registry_terraform_io`, `lock_ignores_registry_versions_that_are_not_semver` |
 
 ### Terraform itself (`check`)
@@ -80,7 +80,7 @@ python3 scripts/mutation-test.py            # checks that the tests catch every 
 
 | Behavior | Tests |
 | --- | --- |
-| `check` sends one request per provider and one for Terraform, each with a `tf-min-release-age/<version>` User-Agent | `check_sends_one_request_per_provider_and_one_for_terraform` |
+| `check` sends one request per provider and one for Terraform, each with a `tfmin/<version>` User-Agent | `check_sends_one_request_per_provider_and_one_for_terraform` |
 | `lock` requests a provider once even when several modules require it | `lock_requests_each_provider_once_even_when_several_modules_require_it` |
 | The guidance reads each page of the Releases API once and stops at the first empty page | `guidance_reads_each_page_of_the_releases_api_once` |
 
@@ -89,7 +89,7 @@ python3 scripts/mutation-test.py            # checks that the tests catch every 
 | Behavior | Tests |
 | --- | --- |
 | Picks the asset for Linux and macOS on x86_64 and arm64, installs to `~/.local/bin` and says when it is not on `PATH` | `installs_the_latest_release_for_each_platform` |
-| `TF_MIN_RELEASE_AGE_VERSION` with or without `v`, `TF_MIN_RELEASE_AGE_INSTALL_DIR`, no `PATH` hint when already on it | `installs_a_pinned_version_with_or_without_the_v_prefix` |
+| `TFMIN_VERSION` with or without `v`, `TFMIN_INSTALL_DIR`, no `PATH` hint when already on it | `installs_a_pinned_version_with_or_without_the_v_prefix` |
 | A checksum mismatch, an unknown platform or a missing release fails without installing anything | `refuses_an_asset_whose_checksum_does_not_match`, `rejects_unsupported_platforms`, `fails_when_the_release_does_not_exist` |
 
 ## Mutation testing

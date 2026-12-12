@@ -125,11 +125,7 @@ fn lock_selects_the_same_version_as_terraform_for_every_constraint() {
     let env = mirror("compat_constraints");
     let dir = workdir("compat_constraints_project");
     // ここでは Terraform 本体ではなくプロバイダーの選択を比べる
-    write(
-        &dir,
-        ".tf-min-release-age.toml",
-        "exclude = [\"terraform\"]\n",
-    );
+    write(&dir, ".tfmin.toml", "exclude = [\"terraform\"]\n");
     let reg = old_registry();
     let constraints = [
         "",
@@ -170,10 +166,10 @@ fn lock_selects_the_same_version_as_terraform_for_every_constraint() {
         let r = run(&dir, &reg, &["lock", "--exclude-newer", "2099-01-01"]);
         let our_pick = (r.code == 0).then(|| locked_version(&dir)).flatten();
 
-        println!("{c:<20} terraform={tf_pick:<10?} tf-min-release-age={our_pick:?}");
+        println!("{c:<20} terraform={tf_pick:<10?} tfmin={our_pick:?}");
         if tf_pick != our_pick {
             mismatches.push(format!(
-                "{c:?}: terraform={tf_pick:?} tf-min-release-age={our_pick:?}\n{tf_out}{}",
+                "{c:?}: terraform={tf_pick:?} tfmin={our_pick:?}\n{tf_out}{}",
                 r.stderr
             ));
             continue;
@@ -257,7 +253,7 @@ fn terraform_installs_what_lock_picked_and_check_catches_init_upgrade() {
     write(&dir, "main.tf", &main_tf(">= 1.0"));
     write(
         &dir,
-        ".tf-min-release-age.toml",
+        ".tfmin.toml",
         "exclude-newer = 2026-12-05\nexclude = [\"terraform\"]\n",
     );
 

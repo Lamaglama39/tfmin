@@ -1,12 +1,12 @@
-# tf-min-release-age
+# tfmin
 
 Terraformとプロバイダー向けの`minimumReleaseAge`／`exclude-newer`です。
 このツールは、Terraform RegistryとHashiCorp Releases APIから公開日を取得して以下を実行します。
 
-- `tf-min-release-age lock`
+- `tfmin lock`
   - `required_providers`の制約を満たし、かつ基準日時より前に公開された最新版を`.terraform.lock.hcl`に書き込みます
   - これにより、その後の`terraform init`は、`.terraform.lock.hcl`で指定したバージョンをインストールします。
-- `tf-min-release-age check`
+- `tfmin check`
   - `.terraform.lock.hcl`のプロバイダーや、`.terraform-version`で固定したTerraformのバージョンが基準日時以降に公開されていると、終了コード1で失敗します
   - Terraformのバージョンが固定されていない場合も失敗します
 
@@ -18,18 +18,18 @@ GitHub Releasesからビルド済みのバイナリを取得し、`~/.local/bin`
 対応しているのは、Linux（x86_64、aarch64）とmacOS（x86_64、arm64）です。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Lamaglama39/tf-min-release-age/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Lamaglama39/tfmin/main/install.sh | sh
 ```
 
 次の環境変数で、バージョンとインストール先を変えられます。
 
 | 環境変数 | 意味 | 既定値 |
 | --- | --- | --- |
-| `TF_MIN_RELEASE_AGE_VERSION` | インストールするバージョン（`v0.1.0`など） | 最新版 |
-| `TF_MIN_RELEASE_AGE_INSTALL_DIR` | インストール先のディレクトリ | `~/.local/bin` |
+| `TFMIN_VERSION` | インストールするバージョン（`v0.1.0`など） | 最新版 |
+| `TFMIN_INSTALL_DIR` | インストール先のディレクトリ | `~/.local/bin` |
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Lamaglama39/tf-min-release-age/main/install.sh | TF_MIN_RELEASE_AGE_VERSION=v0.1.0 sh
+curl -fsSL https://raw.githubusercontent.com/Lamaglama39/tfmin/main/install.sh | TFMIN_VERSION=v0.1.0 sh
 ```
 
 ### Cargo
@@ -37,14 +37,14 @@ curl -fsSL https://raw.githubusercontent.com/Lamaglama39/tf-min-release-age/main
 Rustの環境があれば、ソースからビルドしてインストールすることもできます。
 
 ```sh
-cargo install --git https://github.com/Lamaglama39/tf-min-release-age --locked
+cargo install --git https://github.com/Lamaglama39/tfmin --locked
 ```
 
 `git clone`してからインストールする場合は、次のとおりです。
 
 ```sh
-git clone https://github.com/Lamaglama39/tf-min-release-age.git
-cd tf-min-release-age
+git clone https://github.com/Lamaglama39/tfmin.git
+cd tfmin
 cargo install --path . --locked
 ```
 
@@ -54,19 +54,19 @@ cargo install --path . --locked
 
 ```sh
 # インストールスクリプトでインストールした場合
-rm ~/.local/bin/tf-min-release-age   # TF_MIN_RELEASE_AGE_INSTALL_DIRを指定した場合は、そのディレクトリ
+rm ~/.local/bin/tfmin   # TFMIN_INSTALL_DIRを指定した場合は、そのディレクトリ
 
 # Cargoでインストールした場合
-cargo uninstall tf-min-release-age
+cargo uninstall tfmin
 ```
 
-`tf-min-release-age`は、キャッシュなどのファイルを作りません。
-不要であれば、設定ファイル（`~/.tf-min-release-age.toml`と、各プロジェクトの`.tf-min-release-age.toml`）も削除してください。
-`tf-min-release-age lock`が書き込んだ`.terraform.lock.hcl`はTerraformのロックファイルなので、削除せずにそのまま使えます。
+`tfmin`は、キャッシュなどのファイルを作りません。
+不要であれば、設定ファイル（`~/.tfmin.toml`と、各プロジェクトの`.tfmin.toml`）も削除してください。
+`tfmin lock`が書き込んだ`.terraform.lock.hcl`はTerraformのロックファイルなので、削除せずにそのまま使えます。
 
 ## 設定ファイル
 
-`.tf-min-release-age.toml`を、Terraformのディレクトリかその親ディレクトリ（リポジトリのルートなど）に置きます。
+`.tfmin.toml`を、Terraformのディレクトリかその親ディレクトリ（リポジトリのルートなど）に置きます。
 
 ```toml
 min-release-age = "7d"        # s, m, h, d, w。単位なしは日数
@@ -80,7 +80,7 @@ exclude = ["mycorp/internal"] # 対象外にするプロバイダー（registry.
 
 ### グローバル設定
 
-ホームディレクトリの`~/.tf-min-release-age.toml`は、すべてのプロジェクトに反映される設定です。
+ホームディレクトリの`~/.tfmin.toml`は、すべてのプロジェクトに反映される設定です。
 プロジェクトにも設定ファイルがある場合は、キーごとにプロジェクトの値を優先します。
 
 優先順位は、高い順にCLI引数、プロジェクトの設定、グローバル設定です。
@@ -101,41 +101,41 @@ Terraformのディレクトリで実行します（または`--dir`で指定し�
 ### モジュールを使わない場合
 
 ```sh
-tf-min-release-age lock   # 条件を満たす基準日前の最新版をロックファイルに書き込む
-terraform init            # ロックしたバージョンをインストールし、ハッシュを記録する
+tfmin lock       # 条件を満たす基準日前の最新版をロックファイルに書き込む
+terraform init   # ロックしたバージョンをインストールし、ハッシュを記録する
 ```
 
 ### モジュールを使う場合
 
-ローカルのモジュール（`./modules/x`など）、Registryのモジュール、gitのモジュールのどれを使う場合も、`tf-min-release-age lock`の前に`terraform get`でモジュールを取得します。
+ローカルのモジュール（`./modules/x`など）、Registryのモジュール、gitのモジュールのどれを使う場合も、`tfmin lock`の前に`terraform get`でモジュールを取得します。
 
 ```sh
-terraform get             # モジュールだけを取得する（プロバイダーはインストールしない）
-tf-min-release-age lock   # 子モジュールのrequired_providersも含めてロックファイルに書き込む
-terraform init            # ロックしたバージョンをインストールし、ハッシュを記録する
+terraform get    # モジュールだけを取得する（プロバイダーはインストールしない）
+tfmin lock       # 子モジュールのrequired_providersも含めてロックファイルに書き込む
+terraform init   # ロックしたバージョンをインストールし、ハッシュを記録する
 ```
 
-`tf-min-release-age lock`は、`terraform get`が書く`.terraform/modules/modules.json`から子モジュールを探します。
-`terraform get`をせずに`tf-min-release-age lock`を実行すると、子モジュールだけが使うプロバイダーがロックファイルに入らず、`terraform init`が基準日に関係なく最新版を入れてしまいます。
+`tfmin lock`は、`terraform get`が書く`.terraform/modules/modules.json`から子モジュールを探します。
+`terraform get`をせずに`tfmin lock`を実行すると、子モジュールだけが使うプロバイダーがロックファイルに入らず、`terraform init`が基準日に関係なく最新版を入れてしまいます。
 
 モジュールのバージョンは`.terraform.lock.hcl`で固定されず、このツールも確認しません。
 そのためRegistryのモジュールは`version = "5.1.2"`のように完全に指定し、gitのモジュールは`?ref=<コミットのSHA>`で指定することを推奨します。
 
 ### 共通事項
 
-- `tf-min-release-age lock`は、許可されるロック済みのバージョンを維持し、足りないものを追加し、新しすぎるものを置き換えます。
-- プロバイダーを更新するときは、`terraform init -upgrade`の代わりに`tf-min-release-age lock --upgrade`を使います。
+- `tfmin lock`は、許可されるロック済みのバージョンを維持し、足りないものを追加し、新しすぎるものを置き換えます。
+- プロバイダーを更新するときは、`terraform init -upgrade`の代わりに`tfmin lock --upgrade`を使います。
   - `.tf`ファイルの`required_providers`の制約を満たし、かつ基準日時より前に公開されたバージョンのうち、最新のものに上げます。
   - 例えば`hashicorp/aws`の制約が`~> 6.0`で基準日が12/1の場合、11/23公開の6.74.0までは上げますが、12/3公開の6.75.0は選びません（日付はUTC）。
 - 使うすべてのプラットフォームのハッシュを記録する場合は、`terraform init`の代わりに`terraform providers lock -platform=linux_amd64 -platform=darwin_arm64`を実行します。
 
 ### CIでの確認
 
-CIでは、Terraformをインストールする前に`tf-min-release-age check`を実行します。
+CIでは、Terraformをインストールする前に`tfmin check`を実行します。
 新しすぎるプロバイダーやTerraformが見つかった場合は、ここで止まります。
 
 ```sh
-tf-min-release-age check           # Terraformをインストールする前に実行する
+tfmin check                        # Terraformをインストールする前に実行する
 # .terraform-versionのバージョンをインストールする（hashicorp/setup-terraformなど）
 terraform init -lockfile=readonly  # ロックファイルを書き換えさせない
 ```
@@ -147,17 +147,17 @@ GitHub Actionsでの例は、[Terraform本体](#terraform本体)を参照して�
 | コード | 意味 |
 | --- | --- |
 | `0` | 問題なし |
-| `1` | Terraformかプロバイダーが新しすぎる、またはTerraformのバージョンが固定されていない（`tf-min-release-age check`のみ） |
+| `1` | Terraformかプロバイダーが新しすぎる、またはTerraformのバージョンが固定されていない（`tfmin check`のみ） |
 | `2` | エラー |
 
 ## Terraform本体
 
 ロックファイルではTerraform本体を固定できません。
-そこで`tf-min-release-age check`は、`.terraform-version`で固定したバージョンを読み、その公開日を調べます。`.terraform-version`は、tfenvと同じく`--dir`とその親ディレクトリから探します。
+そこで`tfmin check`は、`.terraform-version`で固定したバージョンを読み、その公開日を調べます。`.terraform-version`は、tfenvと同じく`--dir`とその親ディレクトリから探します。
 
-`tf-min-release-age`は`terraform`を実行しません。改ざんされたバイナリなら、バージョンを聞くために実行した時点で被害が出るためです。また、リリース版のビルド情報からはバージョンを読めません。
+`tfmin`は`terraform`を実行しません。改ざんされたバイナリなら、バージョンを聞くために実行した時点で被害が出るためです。また、リリース版のビルド情報からはバージョンを読めません。
 
-`tf-min-release-age check`は次の場合に失敗し、`required_version`を満たす許可された最新のリリースを表示します。
+`tfmin check`は次の場合に失敗し、`required_version`を満たす許可された最新のリリースを表示します。
 
 - 固定したバージョンが新しすぎる
 - ファイルに正確なバージョンが書かれていない（`latest`、`min-required`など）
@@ -166,7 +166,7 @@ GitHub Actionsでの例は、[Terraform本体](#terraform本体)を参照して�
 `.terraform-version`は、tfenvとtfswitchが読みます。miseの場合は`mise settings add idiomatic_version_file_enable_tools terraform`を実行してください。GitHub Actionsでは次のように書きます。
 
 ```yaml
-- run: tf-min-release-age check
+- run: tfmin check
 - id: tf
   run: echo "version=$(cat .terraform-version)" >> "$GITHUB_OUTPUT"
 - uses: hashicorp/setup-terraform@v3
@@ -178,13 +178,13 @@ Terraformのバージョンを別の方法で固定している場合は、`excl
 
 ## 仕組み
 
-`tf-min-release-age lock`は、変更するエントリーを`version`属性だけにして書き出します。変更しないエントリーはそのまま残します。
+`tfmin lock`は、変更するエントリーを`version`属性だけにして書き出します。変更しないエントリーはそのまま残します。
 その後の`terraform init`と`terraform providers lock`は、そのバージョンを使い、`constraints`と`hashes`を補います。
 
-`tf-min-release-age lock`は、`--dir`と、`.terraform/modules/modules.json`に載っているすべてのモジュールの`*.tf`ファイルにある`required_providers`から制約を読みます。
+`tfmin lock`は、`--dir`と、`.terraform/modules/modules.json`に載っているすべてのモジュールの`*.tf`ファイルにある`required_providers`から制約を読みます。
 
 ## 制約事項
 
 - 対象は`registry.terraform.io`のプロバイダーだけです。それ以外は`exclude`に入れる必要があります。
-- Terraform本体は`.terraform-version`でだけ確認します。また、`tf-min-release-age lock`はTerraform本体のバージョンを変更しません。
-- `tf-min-release-age lock`は、`*.tf.json`ファイルと、`required_providers`に書かれていないプロバイダーを読みません。ただし、ロックファイルに記載があれば`tf-min-release-age check`で検出できます。
+- Terraform本体は`.terraform-version`でだけ確認します。また、`tfmin lock`はTerraform本体のバージョンを変更しません。
+- `tfmin lock`は、`*.tf.json`ファイルと、`required_providers`に書かれていないプロバイダーを読みません。ただし、ロックファイルに記載があれば`tfmin check`で検出できます。

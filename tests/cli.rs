@@ -62,7 +62,7 @@ const FIXTURE_TF: &str = r#"terraform {
 "#;
 
 fn config(dir: &Path, toml: &str) {
-    write(dir, ".tf-min-release-age.toml", toml);
+    write(dir, ".tfmin.toml", toml);
 }
 
 fn version_only(addr: &str, version: &str) -> String {
@@ -1079,10 +1079,7 @@ fn lock_ignores_terraform_itself() {
 fn paths(requests: &Requests) -> Vec<String> {
     let requests = requests.lock().unwrap();
     for (path, user_agent) in requests.iter() {
-        assert!(
-            user_agent.starts_with("tf-min-release-age/"),
-            "{path}: {user_agent:?}"
-        );
+        assert!(user_agent.starts_with("tfmin/"), "{path}: {user_agent:?}");
     }
     requests.iter().map(|(path, _)| path.clone()).collect()
 }
@@ -1175,9 +1172,9 @@ fn lock_requests_each_provider_once_even_when_several_modules_require_it() {
 
 // ---------------------------------------------------------------- global config
 
-const CONFIG_FILE: &str = ".tf-min-release-age.toml";
+const CONFIG_FILE: &str = ".tfmin.toml";
 
-/// `root/home/.tf-min-release-age.toml` holding `global`, and a project with an allowed provider
+/// `root/home/.tfmin.toml` holding `global`, and a project with an allowed provider
 /// outside that home.
 fn global_setup(name: &str, global: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     let root = workdir(name);

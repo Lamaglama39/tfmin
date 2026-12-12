@@ -22,7 +22,7 @@ struct Cli {
     /// Terraform root module directory.
     #[arg(long, global = true, default_value = ".")]
     dir: PathBuf,
-    /// Config file [default: .tf-min-release-age.toml in --dir or its ancestors].
+    /// Config file [default: .tfmin.toml in --dir or its ancestors].
     #[arg(long, global = true)]
     config: Option<PathBuf>,
     /// Minimum age of a release, e.g. 7d (overrides the config file).
@@ -121,9 +121,7 @@ fn check(dir: &Path, cutoff: DateTime<Utc>, excluded: &HashSet<String>) -> Resul
         );
     }
     if too_new > 0 {
-        eprintln!(
-            "{too_new} provider(s) were published after the cutoff; run `tf-min-release-age lock`"
-        );
+        eprintln!("{too_new} provider(s) were published after the cutoff; run `tfmin lock`");
     }
     if too_new > 0 || !terraform_ok {
         return Ok(ExitCode::FAILURE);

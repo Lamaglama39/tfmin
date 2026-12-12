@@ -967,7 +967,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tf-min-release-age"
+name = "tfmin"
 version = "0.1.0"
 dependencies = [
  "anyhow",

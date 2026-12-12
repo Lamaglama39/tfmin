@@ -3,9 +3,9 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
-pub const FILE_NAME: &str = ".tf-min-release-age.toml";
+pub const FILE_NAME: &str = ".tfmin.toml";
 
-/// Contents of `.tf-min-release-age.toml`.
+/// Contents of `.tfmin.toml`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Config {

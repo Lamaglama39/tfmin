@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn read_returns_none_when_the_file_is_missing() {
-        let dir = std::env::temp_dir().join("tf-min-release-age-no-lock-file");
+        let dir = std::env::temp_dir().join("tfmin-no-lock-file");
         std::fs::create_dir_all(&dir).unwrap();
         let _ = std::fs::remove_file(dir.join(FILE_NAME));
         assert!(read(&dir).unwrap().is_none());

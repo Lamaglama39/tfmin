@@ -8,26 +8,21 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn release_dir(root: &Path, release: &str) -> PathBuf {
-    root.join("github/Lamaglama39/tf-min-release-age/releases")
-        .join(release)
+    root.join("github/Lamaglama39/tfmin/releases").join(release)
 }
 
 /// Publishes `asset` and its `.sha256` under `release` (e.g. `latest/download`).
 /// The packaged binary is a script that prints `says`.
 fn publish(root: &Path, release: &str, asset: &str, says: &str) {
     let build = root.join("build");
-    write(
-        &build,
-        "tf-min-release-age",
-        &format!("#!/bin/sh\necho {says}\n"),
-    );
+    write(&build, "tfmin", &format!("#!/bin/sh\necho {says}\n"));
     let dir = release_dir(root, release);
     std::fs::create_dir_all(&dir).unwrap();
     let tar = Command::new("tar")
         .current_dir(&dir)
         .args(["-czf", asset, "-C"])
         .arg(&build)
-        .arg("tf-min-release-age")
+        .arg("tfmin")
         .status()
         .unwrap();
     assert!(tar.success());
@@ -61,11 +56,11 @@ fn install(root: &Path, os: &str, arch: &str, env: &[(&str, &Path)]) -> Output {
         .env("PATH", path)
         .env("HOME", root.join("home"))
         .env(
-            "TF_MIN_RELEASE_AGE_GITHUB_URL",
+            "TFMIN_GITHUB_URL",
             format!("file://{}", root.join("github").display()),
         )
-        .env_remove("TF_MIN_RELEASE_AGE_VERSION")
-        .env_remove("TF_MIN_RELEASE_AGE_INSTALL_DIR")
+        .env_remove("TFMIN_VERSION")
+        .env_remove("TFMIN_INSTALL_DIR")
         .envs(env.iter().copied())
         .output()
         .unwrap()
@@ -96,12 +91,12 @@ fn installs_the_latest_release_for_each_platform() {
     for (os, arch, target) in cases {
         let root = workdir(&format!("install-{target}"));
         // Only the matching asset exists, so a wrong mapping fails the download.
-        let asset = format!("tf-min-release-age-{target}.tar.gz");
+        let asset = format!("tfmin-{target}.tar.gz");
         publish(&root, "latest/download", &asset, target);
         let out = install(&root, os, arch, &[]);
         assert!(out.status.success(), "{os} {arch}: {}", stderr(&out));
         let dir = root.join("home/.local/bin");
-        assert_eq!(exec(&dir.join("tf-min-release-age")), target);
+        assert_eq!(exec(&dir.join("tfmin")), target);
         assert!(
             stdout(&out).contains(&format!("add {} to PATH", dir.display())),
             "{}",
@@ -114,7 +109,7 @@ fn installs_the_latest_release_for_each_platform() {
 fn installs_a_pinned_version_with_or_without_the_v_prefix() {
     for version in ["0.1.0", "v0.1.0"] {
         let root = workdir(&format!("install-pinned-{version}"));
-        let asset = "tf-min-release-age-aarch64-unknown-linux-musl.tar.gz";
+        let asset = "tfmin-aarch64-unknown-linux-musl.tar.gz";
         publish(&root, "latest/download", asset, "latest");
         publish(&root, "download/v0.1.0", asset, "v0.1.0");
         let dir = root.join("on-path");
@@ -123,12 +118,12 @@ fn installs_a_pinned_version_with_or_without_the_v_prefix() {
             "Linux",
             "aarch64",
             &[
-                ("TF_MIN_RELEASE_AGE_VERSION", Path::new(version)),
-                ("TF_MIN_RELEASE_AGE_INSTALL_DIR", &dir),
+                ("TFMIN_VERSION", Path::new(version)),
+                ("TFMIN_INSTALL_DIR", &dir),
             ],
         );
         assert!(out.status.success(), "{version}: {}", stderr(&out));
-        assert_eq!(exec(&dir.join("tf-min-release-age")), "v0.1.0");
+        assert_eq!(exec(&dir.join("tfmin")), "v0.1.0");
         assert!(!stdout(&out).contains("PATH"), "{}", stdout(&out));
     }
 }
@@ -136,7 +131,7 @@ fn installs_a_pinned_version_with_or_without_the_v_prefix() {
 #[test]
 fn refuses_an_asset_whose_checksum_does_not_match() {
     let root = workdir("install-bad-checksum");
-    let asset = "tf-min-release-age-aarch64-apple-darwin.tar.gz";
+    let asset = "tfmin-aarch64-apple-darwin.tar.gz";
     publish(&root, "latest/download", asset, "tampered");
     write(
         &release_dir(&root, "latest/download"),
@@ -150,7 +145,7 @@ fn refuses_an_asset_whose_checksum_does_not_match() {
         "{}",
         stderr(&out)
     );
-    assert!(!root.join("home/.local/bin/tf-min-release-age").exists());
+    assert!(!root.join("home/.local/bin/tfmin").exists());
 }
 
 #[test]
@@ -174,10 +169,10 @@ fn fails_when_the_release_does_not_exist() {
         &root,
         "Linux",
         "x86_64",
-        &[("TF_MIN_RELEASE_AGE_VERSION", Path::new("9.9.9"))],
+        &[("TFMIN_VERSION", Path::new("9.9.9"))],
     );
     assert!(!out.status.success());
-    let url = "releases/download/v9.9.9/tf-min-release-age-x86_64-unknown-linux-musl.tar.gz";
+    let url = "releases/download/v9.9.9/tfmin-x86_64-unknown-linux-musl.tar.gz";
     assert!(stdout(&out).contains(url), "{}", stdout(&out));
-    assert!(!root.join("home/.local/bin/tf-min-release-age").exists());
+    assert!(!root.join("home/.local/bin/tfmin").exists());
 }

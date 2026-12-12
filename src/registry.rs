@@ -36,10 +36,7 @@ pub fn releases(addr: &str) -> Result<Vec<Release>> {
     let Some(("registry.terraform.io", path)) = addr.split_once('/') else {
         bail!("{addr}: only registry.terraform.io is supported; add it to `exclude` to skip it");
     };
-    let base = base_url(
-        "TF_MIN_RELEASE_AGE_REGISTRY_URL",
-        "https://registry.terraform.io",
-    );
+    let base = base_url("TFMIN_REGISTRY_URL", "https://registry.terraform.io");
     // v1 API には公開日がないので v2 API を使う
     let resp: Response = get_json(&format!(
         "{base}/v2/providers/{path}?include=provider-versions"
@@ -98,10 +95,7 @@ pub fn terraform_releases_before(cutoff: DateTime<Utc>) -> Result<Vec<Release>> 
 }
 
 fn releases_base() -> String {
-    base_url(
-        "TF_MIN_RELEASE_AGE_RELEASES_URL",
-        "https://api.releases.hashicorp.com",
-    )
+    base_url("TFMIN_RELEASES_URL", "https://api.releases.hashicorp.com")
 }
 
 // テストでモックサーバーに向けるため、接続先を環境変数で差し替えられるようにする
@@ -114,9 +108,9 @@ fn base_url(var: &str, default: &str) -> String {
 static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::Agent::config_builder()
         .user_agent(concat!(
-            "tf-min-release-age/",
+            "tfmin/",
             env!("CARGO_PKG_VERSION"),
-            " (+https://github.com/Lamaglama39/tf-min-release-age)"
+            " (+https://github.com/Lamaglama39/tfmin)"
         ))
         .build()
         .into()
