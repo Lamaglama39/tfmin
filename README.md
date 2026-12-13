@@ -176,7 +176,43 @@ tfmin check                        # Terraformをインストールする前に�
 terraform init -lockfile=readonly  # ロックファイルを書き換えさせない
 ```
 
-GitHub Actionsでの例は、[Terraform本体](#terraform本体)を参照してください。
+GitHub Actionsでは次のように書きます。
+
+```yaml
+name: terraform
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  terraform:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tfmin
+        env:
+          ASSET: tfmin-x86_64-unknown-linux-musl.tar.gz
+          SHA256: 3743e9be526c655a194b4b7ef6ccf41eb15394888d81f9197535c8c6a89dd73d
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSLO "https://github.com/Lamaglama39/tfmin/releases/download/v0.1.0/$ASSET"
+          echo "$SHA256  $ASSET" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$ASSET" -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: tfmin check # Terraformをインストールする前に実行する
+      - id: tf
+        run: echo "version=$(cat .terraform-version)" >> "$GITHUB_OUTPUT"
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ steps.tf.outputs.version }}
+      - run: terraform init -lockfile=readonly # ロックファイルを書き換えさせない
+```
+
+- アクションは、タグ（`@v4`など）ではなくコミットのSHAで固定してください。タグは後から別のコミットに付け替えられるためです。
+- `tfmin`も、バージョンだけでなく、ファイルのSHA-256を書いて固定します。リリースのファイルは後から差し替えられるためです。
+  - `SHA256`は、そのリリースの`.sha256`ファイルに書かれている値です。`tfmin`を更新するときは、URLのバージョンと`SHA256`を書き換えます。
+  - arm64のランナー（`ubuntu-24.04-arm`）では、`ASSET`を`tfmin-aarch64-unknown-linux-musl.tar.gz`に、`SHA256`をそのファイルの値に変えてください。
 
 `tfmin lock`でエントリーが変わったときは、手元で`terraform init`（または`terraform providers lock`）を実行し、ハッシュを記録してからロックファイルをコミットしてください。
 `version`だけのエントリーのままコミットすると、CIの`terraform init -lockfile=readonly`は警告を出すだけで失敗せず、ハッシュを照合しないままプロバイダーをインストールします。
@@ -214,18 +250,8 @@ GitHub Actionsでの例は、[Terraform本体](#terraform本体)を参照して�
 - ファイルに正確なバージョンが書かれていない（`latest`、`min-required`など）
 - ファイルがない
 
-`.terraform-version`は、tfenvとtfswitchが読みます。miseの場合は`mise settings add idiomatic_version_file_enable_tools terraform`を実行してください。GitHub Actionsでは次のように書きます。
-
-```yaml
-- run: tfmin check
-- id: tf
-  run: echo "version=$(cat .terraform-version)" >> "$GITHUB_OUTPUT"
-- uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-  with:
-    terraform_version: ${{ steps.tf.outputs.version }}
-```
-
-アクションは、タグ（`@v4`など）ではなくコミットのSHAで固定してください。タグは後から別のコミットに付け替えられるためです。
+`.terraform-version`は、tfenvとtfswitchが読みます。miseの場合は`mise settings add idiomatic_version_file_enable_tools terraform`を実行してください。
+GitHub Actionsでは、[CIでの確認](#ciでの確認)の例のように、`.terraform-version`の値をhashicorp/setup-terraformに渡します。
 
 Terraformのバージョンを別の方法で固定している場合は、`exclude`に`"terraform"`を追加してください。
 
