@@ -248,3 +248,7 @@ Terraformのバージョンを別の方法で固定している場合は、`excl
 - `v`で始まるタグ（`v0.2.0`など）をpushすると、GitHub Actionsがビルドし、GitHub Releasesに公開します。
   - 公開するファイルは、各プラットフォームの`tfmin-<ターゲット>.tar.gz`と、そのハッシュ値を書いた`.sha256`です。
   - タグを付ける前に、`Cargo.toml`の`version`をタグに合わせてください（`tfmin --version`に表示されます）。
+
+## ライセンス
+
+[MIT License](LICENSE)
