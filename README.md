@@ -195,9 +195,9 @@ jobs:
       - name: Install tfmin
         env:
           ASSET: tfmin-x86_64-unknown-linux-musl.tar.gz
-          SHA256: 3743e9be526c655a194b4b7ef6ccf41eb15394888d81f9197535c8c6a89dd73d
+          SHA256: c398deb00e8dacfa194cd90b2e2fe4b76b1889f8201c6ace55b59e658e70d2e5
         run: |
-          curl --proto '=https' --tlsv1.2 -fsSLO "https://github.com/Lamaglama39/tfmin/releases/download/v0.1.0/$ASSET"
+          curl --proto '=https' --tlsv1.2 -fsSLO "https://github.com/Lamaglama39/tfmin/releases/download/v0.1.1/$ASSET"
           echo "$SHA256  $ASSET" | sha256sum -c -
           mkdir -p "$HOME/.local/bin"
           tar -xzf "$ASSET" -C "$HOME/.local/bin" tfmin

@@ -124,7 +124,7 @@ for every one. The last run killed 72 of 72.
   showed that `check` sent its four requests over one connection (one per connection before).
 - Windows paths.
 - `.github/workflows/release.yml` is not linted locally (`actionlint` needs Docker, which was not
-  running). It built and published v0.1.0 on GitHub.
+  running). It built and published v0.1.0 and v0.1.1 on GitHub.
 - `scripts/third-party-licenses.py` has no automated test. Its output was checked by hand: for
   `x86_64-unknown-linux-musl` and `aarch64-apple-darwin` it lists all 69 crates that `cargo tree -e normal`
   reports, and the only crate without a license file (`pratt`, MIT) gets the MIT text with its author.
