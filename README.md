@@ -220,10 +220,12 @@ GitHub Actionsでの例は、[Terraform本体](#terraform本体)を参照して�
 - run: tfmin check
 - id: tf
   run: echo "version=$(cat .terraform-version)" >> "$GITHUB_OUTPUT"
-- uses: hashicorp/setup-terraform@v3
+- uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
   with:
     terraform_version: ${{ steps.tf.outputs.version }}
 ```
+
+アクションは、タグ（`@v4`など）ではなくコミットのSHAで固定してください。タグは後から別のコミットに付け替えられるためです。
 
 Terraformのバージョンを別の方法で固定している場合は、`exclude`に`"terraform"`を追加してください。
 
