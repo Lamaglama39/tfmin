@@ -38,11 +38,11 @@ curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/Lamaglam
 
 | 環境変数 | 意味 | 既定値 |
 | --- | --- | --- |
-| `TFMIN_VERSION` | インストールするバージョン（`v0.1.0`など） | 最新版 |
+| `TFMIN_VERSION` | インストールするバージョン（`v0.1.1`など） | 最新版 |
 | `TFMIN_INSTALL_DIR` | インストール先のディレクトリ | `~/.local/bin` |
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/Lamaglama39/tfmin/main/install.sh | TFMIN_VERSION=v0.1.0 sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/Lamaglama39/tfmin/main/install.sh | TFMIN_VERSION=v0.1.1 sh
 ```
 
 ### 手動でインストールする
