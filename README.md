@@ -161,11 +161,11 @@ terraform init   # ロックしたバージョンをインストールし、ハ�
     downgrade registry.terraform.io/hashicorp/aws 6.75.0 -> 6.74.0 (6.75.0 was published after the cutoff, at 2026-12-03T20:04:31Z)
     ```
 
-  - エントリーが変わったら、手元で`terraform init`を実行してハッシュを記録してから、ロックファイルをコミットしてください。
+  - エントリーが変わったら、手元で`terraform init`を実行してハッシュを記録してから、ロックファイルをコミットしてください（CIでも使う場合は[CIでの確認](#ciでの確認)を参照）。
 - プロバイダーを更新するときは、`terraform init -upgrade`の代わりに`tfmin lock --upgrade`を使います。
   - `.tf`ファイルの`required_providers`の制約を満たし、かつ基準日時より前に公開されたバージョンのうち、最新のものに上げます。
   - 例えば`hashicorp/aws`の制約が`~> 6.0`で基準日が12/1の場合、11/23公開の6.74.0までは上げますが、12/3公開の6.75.0は選びません（日付はUTC）。
-- 使うすべてのプラットフォームのハッシュを記録する場合は、`terraform init`の代わりに`terraform providers lock -platform=linux_amd64 -platform=darwin_arm64`を実行します。
+- 手元と別のプラットフォームでも使う場合（CIなど）は、`terraform init`の後に`terraform providers lock -platform=linux_amd64 -platform=darwin_arm64`のように実行し、使うすべてのプラットフォームのハッシュを記録します（[CIでの確認](#ciでの確認)を参照）。
 
 ### CIでの確認
 
@@ -216,8 +216,17 @@ jobs:
   - `SHA256`は、そのリリースの`.sha256`ファイルに書かれている値です。`tfmin`を更新するときは、URLのバージョンと`SHA256`を書き換えます。
   - arm64のランナー（`ubuntu-24.04-arm`）では、`ASSET`を`tfmin-aarch64-unknown-linux-musl.tar.gz`に、`SHA256`をそのファイルの値に変えてください。
 
-`tfmin lock`でエントリーが変わったときは、手元で`terraform init`（または`terraform providers lock`）を実行し、ハッシュを記録してからロックファイルをコミットしてください。
-`version`だけのエントリーのままコミットすると、CIの`terraform init -lockfile=readonly`は警告を出すだけで失敗せず、ハッシュを照合しないままプロバイダーをインストールします。
+`tfmin lock`でエントリーが変わったときは、手元で`terraform init`を実行した後、`terraform providers lock`でCIのプラットフォームのハッシュも記録してから、ロックファイルをコミットしてください。
+
+```sh
+terraform init
+terraform providers lock -platform=linux_amd64 -platform=darwin_arm64  # CIと手元のプラットフォームを並べる
+```
+
+- 手元の`terraform init`だけでは、ハッシュ（`h1:`）は手元のプラットフォームの分しか記録されません。
+  - CIの`terraform init -lockfile=readonly`は、プロバイダーを照合してインストールしますが、CIのプラットフォームのハッシュを書き込めないので、`Provider lock file not updated`という警告を出します。
+- `version`だけのエントリーのままコミットした場合も、同じ警告を出すだけで失敗せず、ハッシュを照合しないままプロバイダーをインストールします。
+- CIのプラットフォームのハッシュまで記録しておけば、この警告は出ません。警告が出たら、ハッシュの記録漏れを疑ってください。
 
 ### オプション
 
