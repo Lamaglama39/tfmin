@@ -80,6 +80,7 @@ M = [
     ("install.sh", "install_dir=${TFMIN_INSTALL_DIR:-$HOME/.local/bin}", "install_dir=$HOME/.local/bin", "install: INSTALL_DIR ignored"),
     ("install.sh", '*) echo "add $install_dir to PATH" ;;', "*) ;;", "install: no PATH hint"),
     ("install.sh", '*:$install_dir:*) ;;', '*:$install_dir:*) echo "add $install_dir to PATH" ;;', "install: PATH hint even when on PATH"),
+    ("install.sh", 'tar -xzf "$tmp/$asset" -C "$tmp"\n  mkdir -p "$install_dir"', 'mkdir -p "$install_dir"\n  tar -xzf "$tmp/$asset" -C "$install_dir"\n  cp "$install_dir/tfmin" "$tmp/tfmin"', "install: archive unpacked into the install dir"),
 ]
 
 def cargo_test():

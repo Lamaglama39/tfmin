@@ -36,7 +36,9 @@ jobs:
       - name: Package
         run: |
           asset=tfmin-${{ matrix.target }}.tar.gz
-          tar -czf "$asset" -C target/${{ matrix.target }}/release tfmin
+          # 依存クレートのライセンスは、バイナリを配布するときに著作権表示とライセンス文を添える必要がある
+          RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN" python3 -I scripts/third-party-licenses.py ${{ matrix.target }} > THIRD_PARTY_LICENSES.txt
+          tar -czf "$asset" LICENSE THIRD_PARTY_LICENSES.txt -C target/${{ matrix.target }}/release tfmin
           shasum -a 256 "$asset" > "$asset.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

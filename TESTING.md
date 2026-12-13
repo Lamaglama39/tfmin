@@ -92,7 +92,7 @@ python3 scripts/mutation-test.py            # checks that the tests catch every 
 
 | Behavior | Tests |
 | --- | --- |
-| Picks the asset for Linux and macOS on x86_64 and arm64, installs to `~/.local/bin` and says when it is not on `PATH` | `installs_the_latest_release_for_each_platform` |
+| Picks the asset for Linux and macOS on x86_64 and arm64, installs to `~/.local/bin` and says when it is not on `PATH`; of an archive laid out like a release (`LICENSE`, `THIRD_PARTY_LICENSES.txt`, `tfmin`) only the binary is installed | `installs_the_latest_release_for_each_platform` |
 | `TFMIN_VERSION` with or without `v`, `TFMIN_INSTALL_DIR`, no `PATH` hint when already on it | `installs_a_pinned_version_with_or_without_the_v_prefix` |
 | A checksum mismatch, an unknown platform or a missing release fails without installing anything | `refuses_an_asset_whose_checksum_does_not_match`, `rejects_unsupported_platforms`, `fails_when_the_release_does_not_exist` |
 | Plain HTTP is refused before connecting | `refuses_plain_http_without_connecting` |
@@ -106,11 +106,11 @@ python3 scripts/mutation-test.py            # checks that the tests catch every 
 
 ## Mutation testing
 
-`scripts/mutation-test.py` injects 71 bugs one at a time, such as `<` turned into `<=` at the
+`scripts/mutation-test.py` injects 72 bugs one at a time, such as `<` turned into `<=` at the
 cutoff, the `~>` upper bound widened, the prerelease rule removed, `exclude` ignored, stale hashes
 kept, an unpinned Terraform accepted, the Releases API read only up to its first page, exit
-code 1 turned into 0, a provider requested twice, the global config overriding the project, or `install.sh` skipping the checksum. `cargo test` must fail (or time out)
-for every one. The last run killed 71 of 71.
+code 1 turned into 0, a provider requested twice, the global config overriding the project, `install.sh` skipping the checksum, or `install.sh` unpacking the archive into the install directory. `cargo test` must fail (or time out)
+for every one. The last run killed 72 of 72.
 
 ## Not covered
 
@@ -123,10 +123,13 @@ for every one. The last run killed 71 of 71.
 - Connection reuse: the mock closes every connection, so tests cannot see it. A keep-alive server
   showed that `check` sent its four requests over one connection (one per connection before).
 - Windows paths.
-- `.github/workflows/release.yml` has not run on GitHub yet. Before actions were pinned by commit
-  SHA it passed `actionlint`, and its build steps were reproduced locally for
-  `aarch64-unknown-linux-musl` with Rust 1.94 (Docker; the installed binary ran `check` against the
-  real APIs on Debian, Alpine and BusyBox without CA certificates) and `x86_64-apple-darwin` (cross
-  build from arm64). With the pinned Rust 1.100.1, all tests and both macOS release builds pass
-  locally; the pinned workflow was not linted and the Linux builds were not repeated (Docker was not
-  running). `x86_64-unknown-linux-musl` was never built locally.
+- `.github/workflows/release.yml` is not linted locally (`actionlint` needs Docker, which was not
+  running). It built and published v0.1.0 on GitHub.
+- `scripts/third-party-licenses.py` has no automated test. Its output was checked by hand: for
+  `x86_64-unknown-linux-musl` and `aarch64-apple-darwin` it lists all 69 crates that `cargo tree -e normal`
+  reports, and the only crate without a license file (`pratt`, MIT) gets the MIT text with its author.
+- The GitHub Actions example in README was run in a private repository on `ubuntu-24.04` and
+  `ubuntu-24.04-arm` (2026-12-13): it installs tfmin, passes, and stops at `tfmin check` (later steps
+  skipped) when the cutoff is moved before the locked versions. With a lock file written by
+  `terraform init` on macOS only, `terraform init -lockfile=readonly` warned `Provider lock file not
+  updated`; after `terraform providers lock` for the CI platforms it was silent.

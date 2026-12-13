@@ -12,17 +12,20 @@ fn release_dir(root: &Path, release: &str) -> PathBuf {
 }
 
 /// Publishes `asset` and its `.sha256` under `release` (e.g. `latest/download`).
-/// The packaged binary is a script that prints `says`.
+/// Like release.yml, the archive holds the license files next to the binary,
+/// which is a script that prints `says`.
 fn publish(root: &Path, release: &str, asset: &str, says: &str) {
     let build = root.join("build");
     write(&build, "tfmin", &format!("#!/bin/sh\necho {says}\n"));
+    write(&build, "LICENSE", "MIT License\n");
+    write(&build, "THIRD_PARTY_LICENSES.txt", "licenses\n");
     let dir = release_dir(root, release);
     std::fs::create_dir_all(&dir).unwrap();
     let tar = Command::new("tar")
         .current_dir(&dir)
         .args(["-czf", asset, "-C"])
         .arg(&build)
-        .arg("tfmin")
+        .args(["LICENSE", "THIRD_PARTY_LICENSES.txt", "tfmin"])
         .status()
         .unwrap();
     assert!(tar.success());
@@ -97,6 +100,15 @@ fn installs_the_latest_release_for_each_platform() {
         assert!(out.status.success(), "{os} {arch}: {}", stderr(&out));
         let dir = root.join("home/.local/bin");
         assert_eq!(exec(&dir.join("tfmin")), target);
+        let installed: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(
+            installed,
+            ["tfmin"],
+            "only the binary goes into the install dir"
+        );
         assert!(
             stdout(&out).contains(&format!("add {} to PATH", dir.display())),
             "{}",

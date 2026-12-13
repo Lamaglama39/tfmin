@@ -59,6 +59,8 @@ tar -xzf "tfmin-$target.tar.gz"
 mv tfmin ~/.local/bin/
 ```
 
+`.tar.gz`には、バイナリの`tfmin`のほかに、`LICENSE`と、依存ライブラリのライセンス文をまとめた`THIRD_PARTY_LICENSES.txt`が入っています。
+
 ### Cargo
 
 Rustの環境があれば、ソースからビルドしてインストールすることもできます。
@@ -198,7 +200,7 @@ jobs:
           curl --proto '=https' --tlsv1.2 -fsSLO "https://github.com/Lamaglama39/tfmin/releases/download/v0.1.0/$ASSET"
           echo "$SHA256  $ASSET" | sha256sum -c -
           mkdir -p "$HOME/.local/bin"
-          tar -xzf "$ASSET" -C "$HOME/.local/bin"
+          tar -xzf "$ASSET" -C "$HOME/.local/bin" tfmin
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: tfmin check # Terraformをインストールする前に実行する
       - id: tf
@@ -275,8 +277,11 @@ Terraformのバージョンを別の方法で固定している場合は、`excl
 - テストの実行方法と、テストで確認している内容は[TESTING.md](TESTING.md)にまとめています。
 - `v`で始まるタグ（`v0.2.0`など）をpushすると、GitHub Actionsがビルドし、GitHub Releasesに公開します。
   - 公開するファイルは、各プラットフォームの`tfmin-<ターゲット>.tar.gz`と、そのハッシュ値を書いた`.sha256`です。
+  - `.tar.gz`に入れる`THIRD_PARTY_LICENSES.txt`は、`scripts/third-party-licenses.py`が、そのプラットフォームのバイナリに入る依存ライブラリのライセンス文をまとめて作ります。
   - タグを付ける前に、`Cargo.toml`の`version`をタグに合わせてください（`tfmin --version`に表示されます）。
 
 ## ライセンス
 
 [MIT License](LICENSE)
+
+配布する`.tar.gz`には、依存ライブラリのライセンス文を`THIRD_PARTY_LICENSES.txt`として同梱しています。
